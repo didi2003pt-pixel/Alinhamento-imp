@@ -1,0 +1,3 @@
+# Etapa 03F — recuperação de pontuação OCR
+
+Experimental: junta apenas sinais +/- e símbolo ° efetivamente reconhecidos como elementos separados e adjacentes da mesma linha OCR. As leituras originais permanecem como candidatos e conflitos não são eliminados artificialmente. Não deduz sinais a partir de colunas, nem arredonda 00.009. Coordenadas continuam no espaço da imagem original. Testes sintéticos cobrem junção e rejeição de símbolos distantes ou leitura inválida. A melhoria só pode ser confirmada na fotografia real no dispositivo; não está no APK Alpha 10. Branch independente para evitar modificar a versão em compilação.

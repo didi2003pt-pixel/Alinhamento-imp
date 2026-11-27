@@ -10,6 +10,52 @@ class OcrBox {
   final double height;
 }
 
+/// Rejoin visible punctuation split into separate OCR elements of one line.
+/// Never create a sign or degree symbol from column position or expected data.
+/// Keep original candidates as well; disagreements remain visible.
+List<OcrBox> joinNumericPunctuation(List<OcrBox> elements) {
+  final ordered = [...elements]..sort((a, b) => a.x.compareTo(b.x));
+  final result = <OcrBox>[];
+  bool adjacent(OcrBox a, OcrBox b) {
+    final h = math.max(a.height, b.height);
+    final gap = (b.x - b.width / 2) - (a.x + a.width / 2);
+    return h > 0 && gap >= -h * .2 && gap <= h * .45 &&
+        (a.y - b.y).abs() <= h * .65;
+  }
+
+  for (var i = 0; i < ordered.length; i++) {
+    final number = ordered[i];
+    final text = number.text.trim().replaceAll('−', '-');
+    if (!RegExp(r'^[+-]?[0-9]{1,3}[.,][0-9]{2}°?$').hasMatch(text)) {
+      continue;
+    }
+    var value = text;
+    OcrBox first = number;
+    OcrBox last = number;
+    if (i > 0 && !text.startsWith('+') && !text.startsWith('-')) {
+      final before = ordered[i - 1];
+      final sign = before.text.trim().replaceAll('−', '-');
+      if ((sign == '+' || sign == '-') && adjacent(before, number)) {
+        value = sign + value;
+        first = before;
+      }
+    }
+    if (i + 1 < ordered.length && !text.endsWith('°')) {
+      final after = ordered[i + 1];
+      if (after.text.trim() == '°' && adjacent(number, after)) {
+        value += '°';
+        last = after;
+      }
+    }
+    if (value == text) continue;
+    final left = first.x - first.width / 2;
+    final right = last.x + last.width / 2;
+    result.add(OcrBox(value, (left + right) / 2, number.y,
+      right - left, number.height));
+  }
+  return result;
+}
+
 String _normal(String text) => text.toLowerCase()
     .replaceAll(RegExp(r'[áàãâä]'), 'a')
     .replaceAll(RegExp(r'[éêèë]'), 'e')

@@ -56,6 +56,14 @@ class OnDeviceOcr {
         for (final word in line.elements) _box(word.text, word.boundingBox),
   ];
 
+  static List<OcrBox> _joinedNumbers(RecognizedText value) => [
+    for (final b in value.blocks)
+      for (final line in b.lines)
+        ...joinNumericPunctuation([
+          for (final word in line.elements) _box(word.text, word.boundingBox),
+        ]),
+  ];
+
   Future<OcrResult> read(File image) async {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     Directory? temp;
@@ -75,13 +83,14 @@ class OnDeviceOcr {
       final kind = classifyScreen(result.text);
       if (kind != ScreenKind.reference) return OcrResult(result.text);
       final words = _words(result);
-      final numbers = [...words, ..._lines(result)];
+      final numbers = [...words, ..._lines(result), ..._joinedNumbers(result)];
       var enhanced = false;
       if (blue != null) {
         try {
           final second = await recognizer.processImage(InputImage.fromFilePath(blue));
           numbers.addAll(_words(second));
           numbers.addAll(_lines(second));
+          numbers.addAll(_joinedNumbers(second));
           enhanced = true;
         } catch (_) {
           // Original pass remains usable; do not claim a successful second pass.
