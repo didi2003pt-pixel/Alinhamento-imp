@@ -1,0 +1,5 @@
+# Alpha 11 — sinais OCR
+
+Alpha 10: utilizador confirmou no Android geração direta com zero campos revistos e abertura do menu nativo de partilha do PDF. Ícone de impressão disponível; impressão física e envio concluído ainda por testar. A interface informa gravação local concluída; reabertura pelo histórico ainda por confirmar. Não guardar capturas com contactos ou dados pessoais no repositório público.
+
+Alpha 11 integra a recuperação de sinais e unidades OCR reconhecidos separadamente (testes 46051823367 aprovados). Mantém arquivo, biblioteca, partilha e impressão. Não altera números nem deduz sinais a partir de tolerâncias. Testar a mesma fotografia sem revisão; comparar campos e avisos com Alpha 10, sobretudo sinais do avanço, tolerâncias e valores de cambagem. Verificar histórico após reiniciar e partilha para destinatário de teste. O PDF continua de referências, não relatório de medições. Não desinstalar a versão existente sem preservar os dados. Não foi testado em iOS.
