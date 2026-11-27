@@ -1,0 +1,119 @@
+import 'dart:typed_data';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'corghi_reference.dart';
+import 'reference_draft_store.dart';
+
+/// PDF preview of database references, never a customer measurement report.
+class ReferencePdf {
+  static const red = PdfColor.fromInt(0xFFB91C24);
+  static const ink = PdfColor.fromInt(0xFF20242B);
+  static const muted = PdfColor.fromInt(0xFF626A76);
+  static const light = PdfColor.fromInt(0xFFF4F5F7);
+
+  static String cell(ReferenceRow row, int column, Map<String, String?> reviewed) {
+    if (!ReferenceDraftStore.columns(row).contains(column)) return 'N/A';
+    final key = ReferenceDraftStore.key(row, column);
+    if (!reviewed.containsKey(key)) return 'Por rever';
+    return reviewed[key] ?? 'Ausente';
+  }
+
+  static Future<Uint8List> preview({
+    required List<ReferenceRow> rows,
+    required Map<String, String?> reviewed,
+    required DateTime date,
+  }) async {
+    final allowed = ReferenceDraftStore.keys(rows);
+    if (!reviewed.values.any((v) => v != null) ||
+        reviewed.entries.any((e) => !allowed.contains(e.key) ||
+          (e.value != null && !validReferenceNotation(e.value!)))) {
+      throw const FormatException('Referências revistas inválidas ou inexistentes.');
+    }
+    final bold = pw.Font.helveticaBold();
+    final regular = pw.Font.helvetica();
+    final doc = pw.Document(title: 'MULTIPNEUS - Referências CORGHI - Teste');
+    final stamp = '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/${date.year}';
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(32),
+      theme: pw.ThemeData.withFont(base: regular, bold: bold),
+      header: (_) => pw.Container(
+        color: red,
+        padding: const pw.EdgeInsets.all(8),
+        child: pw.Center(child: pw.Text('DOCUMENTO DE TESTE - NÃO ENTREGAR AO CLIENTE',
+          style: pw.TextStyle(font: bold, fontSize: 10, color: PdfColors.white))),
+      ),
+      footer: (context) => pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text('MULTIPNEUS | Referências técnicas - não são medições',
+            style: const pw.TextStyle(fontSize: 8, color: muted)),
+          pw.Text('${context.pageNumber} / ${context.pagesCount}',
+            style: const pw.TextStyle(fontSize: 8, color: muted)),
+        ],
+      ),
+      build: (_) => [
+        pw.SizedBox(height: 18),
+        pw.RichText(text: pw.TextSpan(children: [
+          pw.TextSpan(text: 'MULTI', style: pw.TextStyle(font: bold, fontSize: 27, color: ink)),
+          pw.TextSpan(text: 'PNEUS', style: pw.TextStyle(font: bold, fontSize: 27, color: red)),
+        ])),
+        pw.Text('ALIGNMENT CENTER', style: const pw.TextStyle(fontSize: 10, color: muted)),
+        pw.SizedBox(height: 8),
+        pw.Container(color: red, height: 3),
+        pw.SizedBox(height: 14),
+        pw.Text('Ficha de referências CORGHI', style: pw.TextStyle(font: bold, fontSize: 21, color: ink)),
+        pw.SizedBox(height: 6),
+        pw.Text('Pré-visualização de dados do banco. Data de geração: $stamp.',
+          style: const pw.TextStyle(fontSize: 10, color: muted)),
+        pw.SizedBox(height: 8),
+        pw.Text('${reviewed.length} de ${allowed.length} campos revistos. Só são apresentados valores revistos manualmente.',
+          style: const pw.TextStyle(fontSize: 10, color: ink)),
+        pw.SizedBox(height: 14),
+        for (final axle in ['Dianteiro', 'Traseiro']) ...[
+          pw.Container(color: ink, padding: const pw.EdgeInsets.all(7),
+            child: pw.Text('EIXO ${axle.toUpperCase()}',
+              style: pw.TextStyle(font: bold, fontSize: 11, color: PdfColors.white))),
+          pw.Table(
+            columnWidths: const {
+              0: pw.FlexColumnWidth(2.6),
+              1: pw.FlexColumnWidth(),
+              2: pw.FlexColumnWidth(),
+              3: pw.FlexColumnWidth(),
+              4: pw.FlexColumnWidth(),
+              5: pw.FlexColumnWidth(),
+            },
+            border: const pw.TableBorder(horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: .5)),
+            children: [
+              pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: light),
+                children: [
+                  for (final label in ['Parâmetro', 'Global', 'ESQ.', 'DIR.', 'Tol. -', 'Tol. +'])
+                    _text(label, bold, true),
+                ]),
+              for (final row in rows.where((r) => r.axle == axle))
+                pw.TableRow(children: [
+                  _text(row.label, regular, false),
+                  for (var c = 0; c < 5; c++) _text(cell(row, c, reviewed), regular, true),
+                ]),
+            ],
+          ),
+          pw.SizedBox(height: 12),
+        ],
+        pw.Container(
+          color: light, padding: const pw.EdgeInsets.all(10),
+          child: pw.Text('Por rever: não confirmado. Ausente: assinalado manualmente. N/A: não aplicável. '
+            'A notação é preservada sem conversão. Esta ficha não contém medições de um veículo, não calcula tolerâncias e não certifica um alinhamento.',
+            style: const pw.TextStyle(fontSize: 9, color: muted)),
+        ),
+      ],
+    ));
+    return doc.save();
+  }
+
+  static pw.Widget _text(String value, pw.Font font, bool center) => pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+    child: pw.Text(value, textAlign: center ? pw.TextAlign.center : pw.TextAlign.left,
+      style: pw.TextStyle(font: font, fontSize: 8, color: ink)),
+  );
+}

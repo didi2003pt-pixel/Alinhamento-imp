@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'corghi_reference.dart';
 
 import 'reference_draft_store.dart';
+import 'reference_pdf.dart';
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
 export 'reference_draft_store.dart' show validReferenceNotation;
 
 class ReferenceReviewPage extends StatefulWidget {
@@ -95,7 +98,7 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('Valores de referência, não medições de cliente. As correções ficam guardadas nesta captura. Não gera PDF.'),
+            const Text('Valores de referência, não medições de cliente. As correções ficam guardadas nesta captura. O PDF é apenas uma pré-visualização de referências.'),
             const SizedBox(height: 12),
             Image.file(widget.photo, width: double.infinity, fit: BoxFit.fitWidth,
               errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')),
@@ -119,6 +122,32 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
             if (loadFailed) TextButton(onPressed: _load, child: const Text('Tentar abrir novamente')),
             const SizedBox(height: 8),
             const Text('Toque numa célula para confirmar, corrigir ou marcar como ausente.'),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: loading || saving || loadFailed ||
+                  !reviewed.values.any((value) => value != null) ? null : () {
+                final snapshot = Map<String, String?>.unmodifiable(reviewed);
+                final date = DateTime.now();
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (context) => Scaffold(
+                    appBar: AppBar(title: const Text('PDF de referências · Teste')),
+                    body: PdfPreview(
+                      initialPageFormat: PdfPageFormat.a4,
+                      canChangePageFormat: false,
+                      canChangeOrientation: false,
+                      allowPrinting: false,
+                      allowSharing: false,
+                      build: (_) => ReferencePdf.preview(
+                        rows: widget.rows, reviewed: snapshot, date: date),
+                    ),
+                  ),
+                ));
+              },
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Pré-visualizar PDF de referências'),
+            ),
+            const Text('Confirme pelo menos um valor para testar o PDF. Não é um relatório de alinhamento.'),
+
             for (final axle in ['Dianteiro', 'Traseiro']) ...[
               const SizedBox(height: 20),
               Text('Eixo $axle', style: Theme.of(context).textTheme.titleLarge),

@@ -1,7 +1,7 @@
 name: alignment_center
 description: MULTIPNEUS Alignment Center — aplicação móvel offline.
 publish_to: 'none'
-version: 0.3.0-alpha.4+6
+version: 0.3.0-alpha.5+7
 environment:
   sdk: '>=3.8.0 <4.0.0'
 dependencies:
@@ -14,6 +14,8 @@ dependencies:
   image_picker: 1.1.2
   google_mlkit_text_recognition: 0.15.1
   image: 4.5.4
+  pdf: 3.11.3
+  printing: 5.14.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
