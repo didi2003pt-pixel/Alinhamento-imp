@@ -226,7 +226,9 @@ List<FrontReadTarget> alternateFrontTargets(
     final c = target.column;
     if (row == null || !frontPriorityLabels.contains(row.label) ||
         c < 0 || c >= row.cells.length ||
-        (row.global ? (c == 1 || c == 2) : c == 0)) continue;
+        (row.global ? (c == 1 || c == 2) : c == 0)) {
+      continue;
+    }
     final cell = row.cells[c];
     if (cell.candidates.isEmpty) {
       missing.add(target);
