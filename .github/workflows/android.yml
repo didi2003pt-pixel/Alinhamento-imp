@@ -5,6 +5,7 @@ on:
     paths:
       - 'app/**'
       - 'scripts/bootstrap.sh'
+      - 'scripts/ci-gradle.init.gradle'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 permissions:
@@ -23,6 +24,12 @@ jobs:
         with:
           flutter-version: '3.32.8'
           channel: stable
+          cache: true
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Configurar espelho Maven para CI
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp scripts/ci-gradle.init.gradle "$HOME/.gradle/init.d/multipneus-central.gradle"
       - name: Preparar projeto
         run: bash scripts/bootstrap.sh
       - name: Instalar dependências
@@ -36,7 +43,24 @@ jobs:
         run: flutter test
       - name: Compilar APK de teste
         working-directory: .build/alignment_center
-        run: flutter build apk --debug
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            log="$(mktemp)"
+            if flutter build apk --debug 2>&1 | tee "$log"; then
+              rm -f "$log"
+              exit 0
+            fi
+            if ! grep -Eq '429|Too Many Requests' "$log" || [[ "$attempt" -eq 3 ]]; then
+              rm -f "$log"
+              exit 1
+            fi
+            rm -f "$log"
+            echo "Limite de pedidos Maven; nova tentativa com intervalo."
+            sleep "$((attempt * 30))"
+          done
+          exit 1
       - name: Preparar ficheiro
         run: |
           mkdir -p dist
