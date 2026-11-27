@@ -193,49 +193,28 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text('Reconhecimento local', style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 8),
-                const Text('Leitura automática. Os valores duvidosos ficam assinalados no PDF de teste; corrigir é opcional.'),
-                const SizedBox(height: 18),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.file(widget.photo, width: double.infinity, fit: BoxFit.fitWidth,
-                    errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: busy ? null : _read,
-                  icon: const Icon(Icons.document_scanner_outlined),
-                  label: Text(busy ? 'A interpretar…' : 'Ler fotografia'),
-                ),
+                if (current == null) ...[
+                  Text('Reconhecimento local', style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 8),
+                  const Text('A leitura é automática e funciona no dispositivo.'),
+                ],
                 if (busy) const LinearProgressIndicator(),
                 if (error != null) Padding(
                   padding: const EdgeInsets.all(12),
                   child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ),
                 if (current != null) ...[
-                  const SizedBox(height: 18),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.warning_amber_rounded),
-                          const SizedBox(height: 8),
-                          Text(switch (current.kind) {
-                            ScreenKind.reference => 'Valores de referência — não são medições',
-                            ScreenKind.empty => 'Não foi detetado texto legível',
-                            ScreenKind.unverified => 'Tipo de ecrã não confirmado',
-                          }, style: Theme.of(context).textTheme.titleMedium),
-                          const SizedBox(height: 8),
-                          const Text('Pode gerar o PDF de referências diretamente. Não são resultados de um alinhamento de cliente.'),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                  Text(switch (current.kind) {
+                    ScreenKind.reference => 'Leitura concluída',
+                    ScreenKind.empty => 'Não foi detetado texto legível',
+                    ScreenKind.unverified => 'Tipo de ecrã não confirmado',
+                  }, style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 8),
                   if (current.kind == ScreenKind.reference) ...[
+                    const Text('Valores de referência — não são medições de cliente.'),
+                    const SizedBox(height: 12),
+                    _ReadSummary(rows: current.referenceRows),
+                    const SizedBox(height: 16),
                     FilledButton.icon(
                       onPressed: busy || !ReferencePdf.canPreview(current.referenceRows, const {})
                           ? null : () => _openReferencePdf(current),
@@ -249,8 +228,28 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                       icon: const Icon(Icons.edit_note),
                       label: const Text('Corrigir valores (opcional)'),
                     ),
-                    _ReferenceTables(result: current),
-                  ],
+                    const Text('Não precisa de corrigir os valores para gerar o PDF de teste. Os campos duvidosos ficam assinalados.'),
+                    const SizedBox(height: 8),
+                    ExpansionTile(
+                      key: const Key('reference-details'),
+                      title: const Text('Ver valores reconhecidos'),
+                      children: [_ReferenceTables(result: current)],
+                    ),
+                  ] else
+                    const Text('Este ecrã ainda não permite gerar um relatório.'),
+                  ExpansionTile(
+                    title: const Text('Ver fotografia original'),
+                    children: [InteractiveViewer(
+                      maxScale: 6,
+                      child: Image.file(widget.photo, width: double.infinity, fit: BoxFit.fitWidth,
+                        errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')),
+                    )],
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : _read,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Repetir leitura'),
+                  ),
                   ExpansionTile(
                     title: const Text('Texto bruto (diagnóstico)'),
                     children: [SelectableText(current.raw.trim().isEmpty ? 'Sem texto.' : current.raw)],
@@ -259,6 +258,46 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReadSummary extends StatelessWidget {
+  const _ReadSummary({required this.rows});
+  final List<ReferenceRow> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    var found = 0;
+    var uncertain = 0;
+    var missing = 0;
+    for (final row in rows) {
+      for (final c in ReferenceDraftStore.columns(row)) {
+        final cell = row.cells[c];
+        if (cell.candidates.isEmpty) {
+          missing++;
+        } else if (cell.conflict || cell.needsSignReview ||
+            cell.needsFormatReview || cell.needsUnitReview) {
+          uncertain++;
+        } else {
+          found++;
+        }
+      }
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Leitura automática', style: Theme.of(context).textTheme.titleMedium),
+            Text('$found campos sem avisos de leitura'),
+            Text('$uncertain campos duvidosos'),
+            Text('$missing campos sem leitura ou vazios na origem'),
+            const Text('Os números ainda não foram verificados na fotografia.'),
+          ],
         ),
       ),
     );

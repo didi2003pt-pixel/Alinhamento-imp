@@ -25,6 +25,11 @@ void main() {
     expect(action, findsOneWidget);
     expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
     expect(find.text('Corrigir valores (opcional)'), findsOneWidget);
+    expect(find.text('2 campos sem avisos de leitura'), findsOneWidget);
+    expect(find.text('Cambagem'), findsNothing);
+    await tester.tap(find.text('Ver valores reconhecidos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cambagem'), findsOneWidget);
   });
 
   testWidgets('unknown screen is not offered a reference PDF', (tester) async {
