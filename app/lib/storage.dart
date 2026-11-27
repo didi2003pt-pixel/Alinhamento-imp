@@ -17,6 +17,8 @@ class LocalStorage {
     final photos = Directory('${root.path}/photos');
     await pdfs.create(recursive: true);
     await photos.create(recursive: true);
+    final referencePdfs = Directory('${root.path}/reference_test_pdfs');
+    await referencePdfs.create(recursive: true);
 
     final db = await openDatabase(
       '${root.path}/reports.sqlite',
@@ -43,7 +45,7 @@ class LocalStorage {
         'SELECT COUNT(*) FROM reports WHERE created_at_ms >= ? AND created_at_ms < ?', [start, end],
       )) ?? 0;
       var bytes = 0;
-      for (final folder in [pdfs, photos]) {
+      for (final folder in [pdfs, photos, referencePdfs]) {
         await for (final entity in folder.list(recursive: true, followLinks: false)) {
           if (entity is File) bytes += await entity.length();
         }

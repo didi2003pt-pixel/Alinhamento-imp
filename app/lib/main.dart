@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'storage.dart';
 import 'capture.dart';
+import 'reference_library.dart';
 
 const brand = Color(0xFFB91C24);
 const ink = Color(0xFF20242B);
@@ -197,6 +198,17 @@ class _WorkspaceState extends State<Workspace> {
         children: [
           const SectionHeading('Biblioteca de documentos', 'Relatórios PDF guardados neste dispositivo.'),
           const SizedBox(height: 22),
+          FilledButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const ReferenceLibraryPage(),
+              ));
+              if (mounted) retry();
+            },
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: const Text('Consultar PDFs de teste'),
+          ),
+          const SizedBox(height: 12),
           _documentState(status, failed),
           const SizedBox(height: 16),
           _storageCard(status, failed),
@@ -224,7 +236,7 @@ class _WorkspaceState extends State<Workspace> {
           const Panel(child: Row(children: [
             Icon(Icons.info_outline, color: muted),
             SizedBox(width: 12),
-            Expanded(child: Text('Versão 0.3.0-alpha.8 · Fluxo simplificado')),
+            Expanded(child: Text('Versão 0.3.0-alpha.9 · Arquivo local')),
           ])),
         ],
       );
@@ -245,7 +257,7 @@ class _WorkspaceState extends State<Workspace> {
       Text(status.total == 0 ? 'Ainda não existem relatórios' : '${status.total} relatórios guardados',
         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16), textAlign: TextAlign.center),
       const SizedBox(height: 6),
-      const Text('A criação e consulta de PDFs serão ativadas numa próxima versão.', textAlign: TextAlign.center, style: TextStyle(color: muted)),
+      const Text('Os PDFs de referências de teste estão separados dos relatórios de clientes.', textAlign: TextAlign.center, style: TextStyle(color: muted)),
     ]));
   }
 
