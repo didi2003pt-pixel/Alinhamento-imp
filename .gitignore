@@ -1,0 +1,12 @@
+/.build/
+/.dart_tool/
+/build/
+**/.dart_tool/
+**/build/
+**/local.properties
+**/key.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+.env
