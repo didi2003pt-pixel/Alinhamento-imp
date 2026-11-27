@@ -28,6 +28,22 @@ void main() {
     expect(bytes.length, greaterThan(1000));
   });
 
+  test('malformed OCR and opposite tolerance signs are not presented as numeric values', () {
+    const bad = ReferenceRow('Dianteiro', 'Cambagem', false, [
+      ReferenceCell([]), ReferenceCell(['00.009']), ReferenceCell(['+00.00°']),
+      ReferenceCell(['+01.00°']), ReferenceCell(['-01.00°']),
+    ]);
+    expect(ReferencePdf.cell(bad, 1, {}), 'Formato *');
+    expect(ReferencePdf.cell(bad, 2, {}), '+00.00°');
+    expect(ReferencePdf.cell(bad, 3, {}), 'Sinal *');
+    expect(ReferencePdf.cell(bad, 4, {}), 'Sinal *');
+    const zero = ReferenceRow('Dianteiro', 'Esterçamento', true, [
+      ReferenceCell(['+43.10°']), ReferenceCell([]), ReferenceCell([]),
+      ReferenceCell(['+00.00°']), ReferenceCell(['+00.00°']),
+    ]);
+    expect(ReferencePdf.cell(zero, 3, {}), '+00.00°');
+  });
+
   test('optional edits override candidates, including explicit absence', () {
     final reviewed = <String, String?>{left: '-01.70°', right: null};
     expect(ReferencePdf.cell(row, 1, reviewed), '-01.70°');

@@ -18,8 +18,14 @@ class ReferencePdf {
     final candidate = row.cells[column];
     if (candidate.candidates.isEmpty) return 'Não lido';
     if (candidate.conflict) return 'Conflito *';
-    final uncertain = candidate.needsSignReview || candidate.needsFormatReview ||
-        candidate.needsUnitReview;
+    if (candidate.needsFormatReview) return 'Formato *';
+    final value = candidate.display;
+    final nonzero = RegExp(r'[1-9]').hasMatch(value);
+    if (nonzero && ((column == 3 && value.startsWith('+')) ||
+        (column == 4 && value.startsWith('-')))) {
+      return 'Sinal *';
+    }
+    final uncertain = candidate.needsSignReview || candidate.needsUnitReview;
     return uncertain ? '${candidate.display} *' : candidate.display;
   }
 
@@ -115,7 +121,7 @@ class ReferencePdf {
         ],
         pw.Container(
           color: light, padding: const pw.EdgeInsets.all(10),
-          child: pw.Text('*: leitura duvidosa ou divergente. Não lido: sem candidato. Ausente: assinalado manualmente. N/A: não aplicável. '
+          child: pw.Text('*: leitura duvidosa ou divergente. Formato/Sinal: leitura incompatível, consulte a fotografia. Não lido: sem candidato. Ausente: assinalado manualmente. N/A: não aplicável. '
             'Os números automáticos são candidatos OCR, não valores certificados. A notação é preservada sem conversão. Esta ficha não contém medições de um veículo, não calcula tolerâncias e não certifica um alinhamento.',
             style: const pw.TextStyle(fontSize: 9, color: muted)),
         ),
