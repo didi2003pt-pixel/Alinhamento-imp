@@ -6,6 +6,14 @@ import 'corghi_reference.dart';
 bool validReferenceNotation(String value) =>
     RegExp(r'^[+-][0-9]{1,3}[.,][0-9]{2}°$').hasMatch(value.trim());
 
+/// These reference cells visibly use the degree symbol. On explicit manual
+/// confirmation, add only that suffix if absent; never guess a sign or digit.
+String? confirmedReferenceNotation(String input) {
+  final raw = input.trim().replaceAll('−', '-');
+  final value = raw.endsWith('°') ? raw : '$raw°';
+  return validReferenceNotation(value) ? value : null;
+}
+
 /// One versioned draft per private capture. No OCR candidates are overwritten.
 class ReferenceDraftStore {
   ReferenceDraftStore(this.photo);

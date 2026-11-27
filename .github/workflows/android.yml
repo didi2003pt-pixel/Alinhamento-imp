@@ -64,10 +64,10 @@ jobs:
       - name: Preparar ficheiro
         run: |
           mkdir -p dist
-          cp .build/alignment_center/build/app/outputs/flutter-apk/app-debug.apk dist/MULTIPNEUS-v0.3.0-alpha.5-debug.apk
+          cp .build/alignment_center/build/app/outputs/flutter-apk/app-debug.apk dist/MULTIPNEUS-v0.3.0-alpha.6-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: MULTIPNEUS-v0.3.0-alpha.5-android
-          path: dist/MULTIPNEUS-v0.3.0-alpha.5-debug.apk
+          name: MULTIPNEUS-v0.3.0-alpha.6-android
+          path: dist/MULTIPNEUS-v0.3.0-alpha.6-debug.apk
           if-no-files-found: error
           retention-days: 30

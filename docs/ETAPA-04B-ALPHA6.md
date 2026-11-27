@@ -1,0 +1,3 @@
+# Alpha 6 — confirmação sem bloqueio do símbolo de grau
+
+Correção após teste real Alpha 5: +00.00 era rejeitado porque faltava °. Ao confirmar manualmente uma célula de referências, acrescenta-se exclusivamente o símbolo ° se ausente. Dois botões permitem escolher explicitamente o sinal. Sinais ausentes continuam a exigir escolha; dígitos suspeitos não são truncados. A validação estrita do rascunho e PDF permanece intacta. A correção não altera OCR, geometria, armazenamento nem a emissão bloqueada de relatórios de clientes. Testes incluem o exemplo observado. APK e comportamento no dispositivo por validar.

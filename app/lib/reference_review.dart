@@ -215,6 +215,15 @@ class _CellDialog extends StatefulWidget {
 class _CellDialogState extends State<_CellDialog> {
   late final TextEditingController controller;
   String? error;
+
+  void _setSign(String sign) {
+    final raw = controller.text.trim();
+    final unsigned = raw.replaceFirst(RegExp(r'^[+−-]'), '');
+    controller.text = '$sign$unsigned';
+    controller.selection = TextSelection.collapsed(offset: controller.text.length);
+    setState(() => error = null);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -238,11 +247,20 @@ class _CellDialogState extends State<_CellDialog> {
           const Text('Compare com a fotografia original antes de confirmar.'),
           Wrap(spacing: 4, children: [
             for (final candidate in widget.candidates)
-              ActionChip(label: Text(candidate), onPressed: () => controller.text = candidate),
+              ActionChip(label: Text(candidate), onPressed: () {
+                controller.text = candidate;
+                setState(() => error = null);
+              }),
           ]),
+          const SizedBox(height: 8),
           TextField(controller: controller, keyboardType: TextInputType.text,
-            decoration: InputDecoration(labelText: 'Valor tal como no ecrã', hintText: '-01.75°', errorText: error)),
-          const Text('A notação é preservada. Não se presume a unidade angular.'),
+            onChanged: (_) { if (error != null) setState(() => error = null); },
+            decoration: InputDecoration(labelText: 'Valor com sinal e duas casas', hintText: '-01.75', errorText: error)),
+          Wrap(spacing: 8, children: [
+            OutlinedButton(onPressed: () => _setSign('+'), child: const Text('+ Positivo')),
+            OutlinedButton(onPressed: () => _setSign('-'), child: const Text('− Negativo')),
+          ]),
+          const Text('Ao confirmar, o símbolo ° é acrescentado se faltar. Confirme o sinal e os algarismos na fotografia. Não é feita conversão de unidades.'),
         ],
       ),
     ),
@@ -252,9 +270,9 @@ class _CellDialogState extends State<_CellDialog> {
       TextButton(onPressed: () => Navigator.pop(context, const _Choice(null)), child: const Text('Ausente')),
       FilledButton(
         onPressed: () {
-          final value = controller.text.trim();
-          if (!validReferenceNotation(value)) {
-            setState(() => error = 'Indique sinal, duas casas e °.');
+          final value = confirmedReferenceNotation(controller.text);
+          if (value == null) {
+            setState(() => error = 'Indique o sinal e duas casas (ex.: +00.00).');
             return;
           }
           Navigator.pop(context, _Choice(value));
