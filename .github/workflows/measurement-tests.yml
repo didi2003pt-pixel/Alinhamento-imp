@@ -1,7 +1,7 @@
 name: Validação técnica - testes
 on:
   push:
-    branches: [etapa-03b-validacao]
+    branches: [etapa-03b-validacao, etapa-04-pdf]
     paths:
       - 'app/**'
       - 'scripts/bootstrap.sh'
@@ -27,3 +27,11 @@ jobs:
         run: flutter analyze
       - working-directory: .build/alignment_center
         run: flutter test
+      - name: Publicar PDF de demonstração
+        if: github.ref_name == 'etapa-04-pdf'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MULTIPNEUS-PDF-DEMO
+          path: .build/alignment_center/build/report-preview/MULTIPNEUS-DEMO.pdf
+          if-no-files-found: error
+          retention-days: 30
