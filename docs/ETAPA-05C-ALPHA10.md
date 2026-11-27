@@ -1,0 +1,3 @@
+# Alpha 10 — partilha e impressão experimental
+
+Utiliza a biblioteca printing já instalada para apresentar ações nativas de partilha e impressão tanto após gerar como ao reabrir um PDF de teste. As ações são explícitas e dependem das apps e impressoras disponíveis no sistema operativo. O documento mantém a marca de teste e usa exatamente os bytes gerados/arquivados. Não envia automaticamente, não comunica com a máquina CORGHI e não implica que exista impressora disponível. Os testes de configuração não validam a interação nativa em Android ou iOS; é necessário testar no smartphone. Não se alterou OCR nem armazenamento. Mantém Alpha 9 intacta. Esta versão não constitui autorização de emissão de relatórios de clientes.

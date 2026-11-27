@@ -6,8 +6,7 @@ import 'corghi_reference.dart';
 import 'reference_draft_store.dart';
 import 'reference_pdf.dart';
 import 'reference_pdf_archive.dart';
-import 'package:pdf/pdf.dart';
-import 'package:printing/printing.dart';
+import 'reference_test_pdf_preview.dart';
 export 'reference_draft_store.dart' show validReferenceNotation;
 
 class ReferencePdfPage extends StatefulWidget {
@@ -52,14 +51,11 @@ class _ReferencePdfPageState extends State<ReferencePdfPage> {
             const Padding(padding: EdgeInsets.all(8), child: Text('PDF de teste guardado no dispositivo.')),
           if (archiveFailed)
             const Padding(padding: EdgeInsets.all(8), child: Text('Não foi possível guardar. O PDF continua disponível para visualizar.')),
-          Expanded(child: PdfPreview(
-            initialPageFormat: PdfPageFormat.a4,
-            canChangePageFormat: false,
-            canChangeOrientation: false,
-            allowPrinting: false,
-            allowSharing: false,
-            build: (_) => _pdf,
-          )),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text('Partilha e impressão apenas para testes internos. Não entregar ao cliente.'),
+          ),
+          Expanded(child: referenceTestPdfPreview(_pdf)),
         ],
       ),
     );

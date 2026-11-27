@@ -1,8 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:pdf/pdf.dart';
-import 'package:printing/printing.dart';
+import 'reference_test_pdf_preview.dart';
 import 'reference_pdf_archive.dart';
 
 class ArchivedReference {
@@ -133,13 +132,14 @@ class _ArchivedPdfPageState extends State<_ArchivedPdfPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('PDF guardado · Teste')),
-    body: PdfPreview(
-      initialPageFormat: PdfPageFormat.a4,
-      canChangePageFormat: false,
-      canChangeOrientation: false,
-      allowPrinting: false,
-      allowSharing: false,
-      build: (_) => _bytes,
+    body: Column(
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Text('Partilha e impressão apenas para testes internos. Não entregar ao cliente.'),
+        ),
+        Expanded(child: referenceTestPdfPreview(_bytes)),
+      ],
     ),
   );
 }
