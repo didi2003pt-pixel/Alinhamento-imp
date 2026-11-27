@@ -1,30 +1,66 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'corghi_reference.dart';
 
 import 'reference_draft_store.dart';
 import 'reference_pdf.dart';
+import 'reference_pdf_archive.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 export 'reference_draft_store.dart' show validReferenceNotation;
 
-class ReferencePdfPage extends StatelessWidget {
+class ReferencePdfPage extends StatefulWidget {
   const ReferencePdfPage({super.key, required this.rows, required this.reviewed});
   final List<ReferenceRow> rows;
   final Map<String, String?> reviewed;
 
   @override
+  State<ReferencePdfPage> createState() => _ReferencePdfPageState();
+}
+
+class _ReferencePdfPageState extends State<ReferencePdfPage> {
+  late final Future<Uint8List> _pdf;
+  bool saved = false;
+  bool archiveFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pdf = _generate();
+  }
+
+  Future<Uint8List> _generate() async {
+    final bytes = await ReferencePdf.preview(
+      rows: widget.rows, reviewed: widget.reviewed, date: DateTime.now());
+    try {
+      await ReferencePdfArchive().save(bytes);
+      if (mounted) setState(() => saved = true);
+    } catch (_) {
+      if (mounted) setState(() => archiveFailed = true);
+    }
+    return bytes;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final date = DateTime.now();
     return Scaffold(
       appBar: AppBar(title: const Text('PDF de referências · Teste')),
-      body: PdfPreview(
-        initialPageFormat: PdfPageFormat.a4,
-        canChangePageFormat: false,
-        canChangeOrientation: false,
-        allowPrinting: false,
-        allowSharing: false,
-        build: (_) => ReferencePdf.preview(rows: rows, reviewed: reviewed, date: date),
+      body: Column(
+        children: [
+          if (saved)
+            const Padding(padding: EdgeInsets.all(8), child: Text('PDF de teste guardado no dispositivo.')),
+          if (archiveFailed)
+            const Padding(padding: EdgeInsets.all(8), child: Text('Não foi possível guardar. O PDF continua disponível para visualizar.')),
+          Expanded(child: PdfPreview(
+            initialPageFormat: PdfPageFormat.a4,
+            canChangePageFormat: false,
+            canChangeOrientation: false,
+            allowPrinting: false,
+            allowSharing: false,
+            build: (_) => _pdf,
+          )),
+        ],
       ),
     );
   }

@@ -1,0 +1,3 @@
+# Etapa 05A — arquivo experimental
+
+Cada PDF de referências gerado na pré-visualização é automaticamente guardado como ficheiro privado independente em reference_test_pdfs. A mesma sequência de bytes alimenta a visualização; não regenera ao redesenhar o ecrã. Não substitui PDFs anteriores, não entra no histórico de relatórios de clientes, não requer confirmação manual. Se falhar a gravação, a visualização permanece disponível e aparece aviso. A API de listagem está preparada; integração da biblioteca, pesquisa, partilha e impressão ainda pendentes. Não é uma cópia de segurança. Testes usam bytes sintéticos para testar a persistência, não a validade integral do PDF. Branch independente, sem alteração do APK Alpha 8 em compilação.
