@@ -39,6 +39,8 @@ void main() {
     }));
     await tester.pumpAndSettle();
     expect(find.text('Não foi possível abrir o armazenamento local.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Tentar novamente').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tentar novamente').first);
     await tester.pumpAndSettle();
     expect(find.text('Ainda não existem relatórios'), findsOneWidget);
