@@ -236,7 +236,7 @@ class _WorkspaceState extends State<Workspace> {
           const Panel(child: Row(children: [
             Icon(Icons.info_outline, color: muted),
             SizedBox(width: 12),
-            Expanded(child: Text('Versão 0.3.0-alpha.12 · Identificação opcional')),
+            Expanded(child: Text('Versão 0.3.0-alpha.13 · Colunas OCR')),
           ])),
         ],
       );

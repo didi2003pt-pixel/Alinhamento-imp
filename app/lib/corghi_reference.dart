@@ -159,6 +159,28 @@ String? _numeric(String text) {
   return raw;
 }
 
+/// A merged pair may be split only if the bounding box spans the two
+/// independently located left/right columns. Never infer a missing digit,
+/// sign or degree symbol. Other candidates remain available for comparison.
+List<String>? splitReferencePair(OcrBox box, double left, double right) {
+  final gap = right - left;
+  if (gap <= 0 || box.width <= 0) return null;
+  final midpoint = (left + right) / 2;
+  final edgeLeft = box.x - box.width / 2;
+  final edgeRight = box.x + box.width / 2;
+  if ((box.x - midpoint).abs() > gap * .22 ||
+      box.width < gap || box.width > gap * 2.2 ||
+      edgeLeft > left || edgeRight < right) {
+    return null;
+  }
+  final raw = box.text.trim().replaceAll('−', '-');
+  final match = RegExp(
+    r'^([+-]?[0-9]{1,3}[.,][0-9]{2}°?)(?:\s+([+-]?[0-9]{1,3}[.,][0-9]{2}°?)|\s*([+-][0-9]{1,3}[.,][0-9]{2}°?))$',
+  ).firstMatch(raw);
+  if (match == null) return null;
+  return [match.group(1)!, (match.group(2) ?? match.group(3))!];
+}
+
 /// Conservative template for the photographed "Resumo dos dados do banco".
 /// Uses detected row names and column headers, never hard-coded values or
 /// absolute photo coordinates. Fails closed for missing/ambiguous anchors.
@@ -291,9 +313,18 @@ List<ReferenceRow> parseCorghiReference(
             : gap * .30;
         final candidates = <String>{};
         for (final word in numberWords) {
-          final numeric = _numeric(word.text);
-          if (numeric == null || !inSection(word)) continue;
+          if (!inSection(word)) continue;
           final expectedY = label.y + slope * (word.x - label.x);
+          if (!spec.global && (c == 1 || c == 2) &&
+              (word.y - expectedY).abs() < pitch * .43) {
+            final pair = splitReferencePair(word, centers[1], centers[2]);
+            if (pair != null) {
+              candidates.add(pair[c - 1]);
+              continue;
+            }
+          }
+          final numeric = _numeric(word.text);
+          if (numeric == null) continue;
           if ((word.x - expectedX).abs() <= xTolerance &&
               (word.y - expectedY).abs() < pitch * .43) {
             candidates.add(numeric);
