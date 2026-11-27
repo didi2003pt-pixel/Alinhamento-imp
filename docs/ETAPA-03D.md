@@ -1,0 +1,3 @@
+# Etapa 03D — revisão temporária de referências
+
+Branch experimental separada da correção Alpha 3. Permite consultar a imagem inteira e ampliá-la, selecionar um candidato ou editar cada célula, confirmar a notação com sinal explícito, duas casas e grau, marcar ausência e voltar a deixar uma célula por rever. A revisão é temporária, desaparece ao fechar e não altera as capturas originais nem a leitura OCR. Não gera documentos, não valida unidades físicas, não confirma medições e não utiliza dados reais. O teste verifica apenas a sintaxe do valor; a interface ainda não foi testada no smartphone. Só integrar após validar Alpha 3.

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'corghi_reference.dart';
+import 'reference_review.dart';
 import 'ocr_preprocess.dart';
 
 enum ScreenKind { empty, reference, unverified }
@@ -207,7 +208,16 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  if (current.kind == ScreenKind.reference) _ReferenceTables(result: current),
+                  if (current.kind == ScreenKind.reference) ...[
+                    FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (context) => ReferenceReviewPage(photo: widget.photo, rows: current.referenceRows),
+                      )),
+                      icon: const Icon(Icons.edit_note),
+                      label: const Text('Rever valores de referência'),
+                    ),
+                    _ReferenceTables(result: current),
+                  ],
                   ExpansionTile(
                     title: const Text('Texto bruto (diagnóstico)'),
                     children: [SelectableText(current.raw.trim().isEmpty ? 'Sem texto.' : current.raw)],
