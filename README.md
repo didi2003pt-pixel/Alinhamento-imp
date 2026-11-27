@@ -52,6 +52,16 @@ O main mantém a versão 0.1.0, instalada e testada no Android. As funcionalidad
 | 03F | etapa-03f-sinais-ocr | [Testes de recuperação de sinais](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46051823367); código experimental, testes em execução |
 | 04 | etapa-04-pdf | [Gerador de PDF experimental aprovado](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46040560315), sem integração na app |
 
+### Prioridade operacional — eixo dianteiro (27/11/2026)
+
+O utilizador confirmou que o trabalho diário da oficina se concentra no eixo dianteiro. A prioridade de desenvolvimento e validação do OCR é, portanto, o eixo dianteiro, mantendo o traseiro completo e com o mesmo rigor técnico.
+
+- P0: convergência total, semi-convergência esquerda/direita e cambagem esquerda/direita; validar também ângulo de avanço esquerdo/direito e tolerâncias associadas.
+- P1: restantes parâmetros dianteiros presentes no ecrã (inclinação King Pin, ângulo incluso, diferença de esterçamento, esterçamento máximo interno/externo e desalinhamento), distinguindo os campos realmente vazios.
+- P2: eixo traseiro completo, sem suprimir campos nem relaxar critérios de exatidão.
+
+Critério de aceitação dianteiro: comparar automaticamente extração e PDF com a transcrição independente das fotografias de teste, por célula, incluindo sinal, casas, unidade, eixo, lado e coluna. Alvo: 100% de correspondência nos campos dianteiros preenchidos e legíveis do conjunto de validação, zero valores inventados e zero trocas de posição. Reportar os campos não lidos e os conflitos separadamente; ausência de aviso não prova exatidão. O conjunto deve abranger fotografias e valores diferentes, incluindo sinais negativos e valores assimétricos. Não confundir referências do banco com resultados medidos. A geração do PDF experimental não exige correção manual; os critérios acima são condições de validação para utilização profissional, não um formulário obrigatório na oficina.
+
 ### Porta de qualidade antes de integrar
 1. Geração automática com zero edições confirmada na Alpha 7. Na próxima versão instalável com arquivo e partilha, testar geração em modo avião, reabertura após fechar a app, consulta por data e partilha/ impressão de teste. Verificar os números contra a foto; melhorar OCR antes de uso profissional. Não instalar builds intermédios desnecessariamente.
 2. Obter exemplos anonimizados do ecrã de resultados de alinhamento, confirmar notação angular e implementar a associação real antes/depois. Não emitir relatório de cliente a partir de uma fotografia de referências.
