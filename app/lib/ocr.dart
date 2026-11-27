@@ -172,8 +172,10 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
         builder: (context) => ReferencePdfPage(rows: rows, reviewed: Map.unmodifiable(reviewed)),
       ));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Não foi possível abrir o PDF ou as correções guardadas.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Não foi possível abrir o PDF ou as correções guardadas.')));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
