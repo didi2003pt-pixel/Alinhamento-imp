@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'ocr.dart';
+import 'reference_draft_store.dart';
 
 abstract class CaptureService {
   Future<XFile?> pick(ImageSource source);
@@ -96,6 +97,7 @@ class LocalCaptureService implements CaptureService {
         !image.uri.pathSegments.last.startsWith('photo.')) {
       throw const FileSystemException('Caminho de captura inválido.');
     }
+    await ReferenceDraftStore(image).remove();
     await image.delete();
     if (await parent.list().isEmpty) await parent.delete();
   }
@@ -185,7 +187,7 @@ class _CapturePageState extends State<CapturePage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar fotografia?'),
-        content: const Text('Esta captura será removida do dispositivo.'),
+        content: const Text('Esta captura e as respetivas correções serão removidas do dispositivo.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar')),

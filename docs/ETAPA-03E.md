@@ -1,0 +1,3 @@
+# Etapa 03E — rascunhos locais
+
+Revisões de referências guardadas por captura em JSON versionado, com substituição por ficheiro temporário, validação de chaves e sinais, campos ausentes distintos de campos não revistos. Carregamento ao reabrir, gravação por alteração confirmada; ficheiros inválidos não são sobrescritos. Eliminar fotografia elimina também o rascunho. Esta branch só executa análise/testes; não altera Alpha 4. Não é uma cópia de segurança, não emite PDFs e ainda não foi testada no dispositivo. O armazenamento de rascunhos aplica-se apenas a referências, não a medições de cliente.

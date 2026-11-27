@@ -2,9 +2,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'corghi_reference.dart';
 
-/// Visible notation only: no conversion or report eligibility.
-bool validReferenceNotation(String value) =>
-    RegExp(r'^[+-][0-9]{1,3}[.,][0-9]{2}°$').hasMatch(value.trim());
+import 'reference_draft_store.dart';
+export 'reference_draft_store.dart' show validReferenceNotation;
 
 class ReferenceReviewPage extends StatefulWidget {
   const ReferenceReviewPage({super.key, required this.photo, required this.rows});
@@ -16,12 +15,41 @@ class ReferenceReviewPage extends StatefulWidget {
 
 class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
   final Map<String, String?> reviewed = {};
+  late final ReferenceDraftStore store;
+  late final Set<String> allowed;
+  bool loading = true;
+  bool saving = false;
+  bool loadFailed = false;
+  String? status;
+
+  @override
+  void initState() {
+    super.initState();
+    store = ReferenceDraftStore(widget.photo);
+    allowed = ReferenceDraftStore.keys(widget.rows);
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() { loading = true; loadFailed = false; status = null; });
+    try {
+      final loaded = await store.load(allowed);
+      if (!mounted) return;
+      setState(() { reviewed.addAll(loaded); status = 'Rascunho local disponível.'; });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { loadFailed = true; status = 'Não foi possível abrir o rascunho. Não foi alterado.'; });
+    } finally {
+      if (mounted) setState(() { loading = false; });
+    }
+  }
   static const labels = ['Global', 'ESQ.', 'DIR.', 'Tol. −', 'Tol. +'];
-  List<int> columns(ReferenceRow row) => row.global ? [0, 3, 4] : [1, 2, 3, 4];
+  List<int> columns(ReferenceRow row) => ReferenceDraftStore.columns(row);
 
   Future<void> edit(int i, int c) async {
     final row = widget.rows[i];
-    final key = '$i:$c';
+    if (loading || saving || loadFailed) return;
+    final key = ReferenceDraftStore.key(row, c);
     final cell = row.cells[c];
     final choice = await showDialog<_Choice>(
       context: context,
@@ -33,25 +61,41 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
       ),
     );
     if (!mounted || choice == null) return;
-    setState(() {
-      if (choice.reset) {
-        reviewed.remove(key);
-      } else {
-        reviewed[key] = choice.value;
-      }
-    });
+    final updated = Map<String, String?>.of(reviewed);
+    if (choice.reset) {
+      updated.remove(key);
+    } else {
+      updated[key] = choice.value;
+    }
+    setState(() { saving = true; status = 'A guardar…'; });
+    try {
+      await store.save(updated, allowed);
+      if (!mounted) return;
+      setState(() {
+        reviewed
+          ..clear()
+          ..addAll(updated);
+        status = 'Alteração guardada no dispositivo.';
+      });
+    } catch (_) {
+      if (mounted) setState(() { status = 'Não foi possível guardar. O valor anterior foi mantido.'; });
+    } finally {
+      if (mounted) setState(() { saving = false; });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final count = widget.rows.fold<int>(0, (total, row) => total + columns(row).length);
-    return Scaffold(
+    return PopScope(
+      canPop: !saving,
+      child: Scaffold(
       appBar: AppBar(title: const Text('Rever referências')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('Valores de referência, não medições de cliente. A revisão é temporária e não gera PDF.'),
+            const Text('Valores de referência, não medições de cliente. As correções ficam guardadas nesta captura. Não gera PDF.'),
             const SizedBox(height: 12),
             Image.file(widget.photo, width: double.infinity, fit: BoxFit.fitWidth,
               errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')),
@@ -71,6 +115,8 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
             Text('${reviewed.length} de $count campos revistos',
               style: Theme.of(context).textTheme.titleMedium),
             LinearProgressIndicator(value: count == 0 ? 0 : reviewed.length / count),
+            if (status != null) Text(status!),
+            if (loadFailed) TextButton(onPressed: _load, child: const Text('Tentar abrir novamente')),
             const SizedBox(height: 8),
             const Text('Toque numa célula para confirmar, corrigir ou marcar como ausente.'),
             for (final axle in ['Dianteiro', 'Traseiro']) ...[
@@ -95,22 +141,23 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
                   ),
             ],
             const SizedBox(height: 20),
-            OutlinedButton(onPressed: () => Navigator.pop(context),
-              child: const Text('Fechar revisão temporária')),
+            OutlinedButton(onPressed: saving ? null : () => Navigator.pop(context),
+              child: const Text('Fechar revisão')),
           ],
         ),
+      ),
       ),
     );
   }
 
   Widget _cell(int i, int c) {
-    final key = '$i:$c';
+    final key = ReferenceDraftStore.key(widget.rows[i], c);
     final done = reviewed.containsKey(key);
     final value = done ? reviewed[key] ?? 'Ausente' : widget.rows[i].cells[c].display;
     return SizedBox(
       width: 140,
       child: OutlinedButton(
-        onPressed: () => edit(i, c),
+        onPressed: loading || saving || loadFailed ? null : () => edit(i, c),
         child: Column(children: [
           Text(labels[c], style: const TextStyle(fontSize: 11)),
           Text(value, textAlign: TextAlign.center),
