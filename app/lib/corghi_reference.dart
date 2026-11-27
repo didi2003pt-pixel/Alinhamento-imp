@@ -102,6 +102,16 @@ class ReferenceCell {
       !RegExp(r'^[+-]?[0-9]{1,3}[.,][0-9]{2}°?$').hasMatch(v));
   bool get needsUnitReview => candidates.isNotEmpty &&
       !candidates.any((v) => v.endsWith('°'));
+
+  bool hasOppositeToleranceSign(int column) {
+    final value = display;
+    return RegExp(r'[1-9]').hasMatch(value) &&
+        ((column == 3 && value.startsWith('+')) ||
+         (column == 4 && value.startsWith('-')));
+  }
+
+  bool needsReview(int column) => conflict || needsSignReview ||
+      needsFormatReview || needsUnitReview || hasOppositeToleranceSign(column);
 }
 
 class ReferenceRow {

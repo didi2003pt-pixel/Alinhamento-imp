@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'corghi_reference.dart';
+import 'reference_read_counts.dart';
 import 'reference_review.dart';
 import 'reference_draft_store.dart' show ReferenceDraftStore;
 import 'reference_pdf.dart';
@@ -332,22 +333,11 @@ class _ReadSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var found = 0;
-    var uncertain = 0;
-    var missing = 0;
-    for (final row in rows) {
-      for (final c in ReferenceDraftStore.columns(row)) {
-        final cell = row.cells[c];
-        if (cell.candidates.isEmpty) {
-          missing++;
-        } else if (cell.conflict || cell.needsSignReview ||
-            cell.needsFormatReview || cell.needsUnitReview) {
-          uncertain++;
-        } else {
-          found++;
-        }
-      }
-    }
+    final total = ReferenceReadCounts.fromRows(rows);
+    final front = ReferenceReadCounts.fromRows(rows.where((r) => r.axle == 'Dianteiro'));
+    final rear = ReferenceReadCounts.fromRows(rows.where((r) => r.axle == 'Traseiro'));
+    final priority = ReferenceReadCounts.fromRows(rows.where((r) =>
+      r.axle == 'Dianteiro' && frontPriorityLabels.contains(r.label)));
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -355,15 +345,26 @@ class _ReadSummary extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Leitura automática', style: Theme.of(context).textTheme.titleMedium),
-            Text('$found campos sem avisos de leitura'),
-            Text('$uncertain campos duvidosos'),
-            Text('$missing campos sem leitura ou vazios na origem'),
-            const Text('Os números ainda não foram verificados na fotografia.'),
+            Text('${total.clear} campos sem avisos de leitura'),
+            Text('${total.uncertain} campos duvidosos'),
+            Text('${total.missing} campos sem leitura ou vazios na origem'),
+            const SizedBox(height: 8),
+            if (front.total > 0) _line('Dianteiro', front),
+            if (priority.total > 0) _line('Dianteiro prioritário', priority),
+            if (rear.total > 0) _line('Traseiro', rear),
+            const SizedBox(height: 8),
+            const Text('Sem avisos não significa verificado. Os números ainda não foram confirmados na fotografia.'),
           ],
         ),
       ),
     );
   }
+
+  Widget _line(String name, ReferenceReadCounts counts) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Text('$name: ${counts.clear}/${counts.total} sem avisos · '
+      '${counts.uncertain} duvidosos · ${counts.missing} sem leitura/vazios'),
+  );
 }
 
 class _ReferenceTables extends StatelessWidget {

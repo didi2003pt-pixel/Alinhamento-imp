@@ -20,10 +20,7 @@ class ReferencePdf {
     if (candidate.candidates.isEmpty) return 'Não lido';
     if (candidate.conflict) return 'Conflito *';
     if (candidate.needsFormatReview) return 'Formato *';
-    final value = candidate.display;
-    final nonzero = RegExp(r'[1-9]').hasMatch(value);
-    if (nonzero && ((column == 3 && value.startsWith('+')) ||
-        (column == 4 && value.startsWith('-')))) {
+    if (candidate.hasOppositeToleranceSign(column)) {
       return 'Sinal *';
     }
     final uncertain = candidate.needsSignReview || candidate.needsUnitReview;

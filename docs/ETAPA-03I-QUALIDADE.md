@@ -1,0 +1,3 @@
+# Indicadores separados por eixo
+
+Mantém o total anterior e acrescenta contagem por eixo e por grupo dianteiro prioritário. Os sinais incompatíveis com a coluna de tolerância passam a contar como aviso, em coerência com o PDF. Não é uma medida de precisão: campos sem avisos podem conter erros OCR; campos sem leitura incluem vazios de origem. Testes sintéticos: 35 posições aplicáveis dianteiras, 17 traseiras, 15 prioritárias dianteiras, com 28 e 14 valores preenchidos na transcrição de referência. Os números não representam resultados de uma leitura real. Não altera a Alpha 13 nem elimina candidatos OCR.
