@@ -1,0 +1,29 @@
+name: Validação técnica - testes
+on:
+  push:
+    branches: [etapa-03b-validacao]
+    paths:
+      - 'app/**'
+      - 'scripts/bootstrap.sh'
+      - '.github/workflows/measurement-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  domain-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          channel: stable
+          cache: true
+      - run: bash scripts/bootstrap.sh
+      - working-directory: .build/alignment_center
+        run: flutter pub get
+      - working-directory: .build/alignment_center
+        run: flutter analyze
+      - working-directory: .build/alignment_center
+        run: flutter test

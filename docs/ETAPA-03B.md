@@ -1,0 +1,7 @@
+# Etapa 03B — Modelo de validação de medições
+
+Implementação isolada em Dart, sem alterar interface, OCR ou emissão. Os testes usam valores fictícios. Ainda não existe parser de tabelas reais; esta camada recebe apenas valores já associados e revistos. A notação decimal exige unidade explicitamente selecionada e símbolo de grau, a notação graus/minutos exige símbolos distintos; valores com ponto não são convertidos automaticamente para minutos. A precisão suportada nesta etapa é até três casas decimais ou minutos inteiros. Limites de 180 graus são apenas proteção sintática, não validação mecânica de um veículo.
+
+O modelo distingue parâmetros globais e por roda, origem, fase, valores ausentes e zero, confirmação humana e limites verificados. A função de revisão é uma barreira mínima e não certifica segurança, completude ou qualidade de um alinhamento. Não está ligada a qualquer botão de emissão. O conjunto obrigatório de parâmetros e o reconhecimento espacial serão definidos após observar ecrãs reais anonimizados da CORGHI. Tolerâncias devem ser fornecidas como limites absolutos já confirmados, nunca inferidas de um ecrã desconhecido.
+
+O CI desta branch executa análise e testes sem Gradle/APK, para não concorrer com os builds Android da câmara e OCR. Nenhuma integração no main até testar o APK no dispositivo.
