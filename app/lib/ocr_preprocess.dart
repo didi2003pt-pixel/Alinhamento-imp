@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:image/image.dart' as img;
+import 'corghi_reference.dart';
 
 /// Runs in a worker isolate; does not modify the source. Both OCR images
 /// share the same pixel coordinates. The second pass isolates blue text.
@@ -24,4 +25,40 @@ List<String> prepareOcrImages(List<String> paths) {
   File(paths[1]).writeAsBytesSync(img.encodePng(original));
   File(paths[2]).writeAsBytesSync(img.encodePng(blue));
   return [paths[1], paths[2]];
+}
+
+
+class FrontCropRequest {
+  const FrontCropRequest(this.source, this.destination, this.targets);
+  final String source;
+  final String destination;
+  final List<FrontReadTarget> targets;
+}
+
+/// Crop the prepared image in the same coordinate system as the first OCR.
+List<String?> prepareFrontCrops(FrontCropRequest request) {
+  final source = img.decodeImage(File(request.source).readAsBytesSync());
+  if (source == null) return List.filled(request.targets.length, null);
+  final output = <String?>[];
+  for (var i = 0; i < request.targets.length; i++) {
+    final t = request.targets[i];
+    final left = (t.x - t.width / 2).ceil();
+    final top = (t.y - t.height / 2).ceil();
+    final right = (t.x + t.width / 2).floor();
+    final bottom = (t.y + t.height / 2).floor();
+    final width = right - left;
+    final height = bottom - top;
+    if (left < 0 || top < 0 || right > source.width || bottom > source.height ||
+        width < 8 || height < 8 || width > 400 || height > 120) {
+      output.add(null);
+      continue;
+    }
+    final crop = img.copyCrop(source, x: left, y: top, width: width, height: height);
+    final enlarged = img.copyResize(crop, width: width * 3, height: height * 3,
+      interpolation: img.Interpolation.linear);
+    final path = '${request.destination}/front-$i.png';
+    File(path).writeAsBytesSync(img.encodePng(enlarged));
+    output.add(path);
+  }
+  return output;
 }

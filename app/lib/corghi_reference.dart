@@ -181,12 +181,56 @@ List<String>? splitReferencePair(OcrBox box, double left, double right) {
   return [match.group(1)!, (match.group(2) ?? match.group(3))!];
 }
 
+/// A bounded crop in the original prepared image, with an explicit row/cell target.
+class FrontReadTarget {
+  const FrontReadTarget(this.label, this.column, this.x, this.y, this.width, this.height);
+  final String label;
+  final int column;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+}
+
+const frontPriorityLabels = {
+  'Convergência total', 'Semi-convergência', 'Cambagem', 'Ângulo de avanço',
+};
+
+/// Accept only one complete, explicitly signed token, not a row of numbers.
+String? frontCropCandidate(String raw) {
+  final text = raw.trim().replaceAll('−', '-');
+  if (!RegExp(r'^[+-][0-9]{1,3}[.,][0-9]{2}°?$').hasMatch(text)) return null;
+  return text;
+}
+
+/// Never discard an independent reading, even if a crop appears clearer.
+List<ReferenceRow> mergeFrontReadings(
+    List<ReferenceRow> rows, Map<FrontReadTarget, String> readings) {
+  return List.unmodifiable(rows.map((row) {
+    if (row.axle != 'Dianteiro') return row;
+    final cells = [...row.cells];
+    for (final entry in readings.entries) {
+      final target = entry.key;
+      final candidate = frontCropCandidate(entry.value);
+      if (target.label != row.label || !frontPriorityLabels.contains(row.label) ||
+          candidate == null || target.column < 0 || target.column >= cells.length ||
+          (row.global ? (target.column == 1 || target.column == 2) : target.column == 0)) {
+        continue;
+      }
+      cells[target.column] = ReferenceCell(List.unmodifiable({
+        ...cells[target.column].candidates, candidate,
+      }));
+    }
+    return ReferenceRow(row.axle, row.label, row.global, List.unmodifiable(cells));
+  }));
+}
+
 /// Conservative template for the photographed "Resumo dos dados do banco".
 /// Uses detected row names and column headers, never hard-coded values or
 /// absolute photo coordinates. Fails closed for missing/ambiguous anchors.
 List<ReferenceRow> parseCorghiReference(
     List<OcrBox> lines, List<OcrBox> words, List<OcrBox> numberWords,
-    {Map<String, String>? diagnostics}) {
+    {Map<String, String>? diagnostics, List<FrontReadTarget>? frontTargets}) {
   final front = _unique(lines.where((b) => _starts(b.text, 'Eixo dianteiro')));
   final rear = _unique(lines.where((b) => _starts(b.text, 'Eixo traseiro')));
   final result = <ReferenceRow>[];
@@ -330,7 +374,26 @@ List<ReferenceRow> parseCorghiReference(
             candidates.add(numeric);
           }
         }
-        values.add(ReferenceCell(List.unmodifiable(candidates)));
+        final cell = ReferenceCell(List.unmodifiable(candidates));
+        values.add(cell);
+        if (section == 'Dianteiro' && frontTargets != null &&
+            frontPriorityLabels.contains(spec.label) &&
+            (cell.candidates.isEmpty || cell.conflict || cell.needsSignReview ||
+              cell.needsFormatReview || cell.needsUnitReview ||
+              (c == 3 && cell.display.startsWith('+')) ||
+              (c == 4 && cell.display.startsWith('-')))) {
+          // Limit the crop to this row and column; do not extend into neighbours.
+          final nearest = ys.where((y) => y != label.y)
+              .map((y) => (y - label.y).abs()).reduce(math.min);
+          final rowPitch = math.min(pitch, nearest);
+          final halfWidth = c == 1 || c == 2
+              ? math.min(gap * .29, (centers[2] - centers[1]) * .44)
+              : gap * .35;
+          if (rowPitch >= 8 && halfWidth >= 8) {
+            frontTargets.add(FrontReadTarget(spec.label, c, expectedX,
+              label.y + slope * (expectedX - label.x), halfWidth * 2, rowPitch * .84));
+          }
+        }
       }
       result.add(ReferenceRow(section, spec.label, spec.global, List.unmodifiable(values)));
     }

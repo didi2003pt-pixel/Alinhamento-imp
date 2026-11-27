@@ -98,7 +98,36 @@ class OnDeviceOcr {
         }
       }
       final diagnostics = <String, String>{};
-      final rows = parseCorghiReference(_lines(result), words, numbers, diagnostics: diagnostics);
+      final targets = <FrontReadTarget>[];
+      var rows = parseCorghiReference(_lines(result), words, numbers,
+        diagnostics: diagnostics, frontTargets: targets);
+      if (blue != null && temp != null && targets.isNotEmpty) {
+        try {
+          final selected = targets.take(15).toList();
+          final crops = await compute(prepareFrontCrops,
+            FrontCropRequest(blue, temp.path, selected));
+          final recovered = <FrontReadTarget, String>{};
+          var attempted = 0;
+          for (var i = 0; i < crops.length; i++) {
+            final path = crops[i];
+            if (path == null) continue;
+            try {
+              attempted++;
+              final read = await recognizer.processImage(InputImage.fromFilePath(path));
+              final candidate = frontCropCandidate(read.text);
+              if (candidate != null) recovered[selected[i]] = candidate;
+            } catch (_) {
+              // Failure of one crop does not discard the original reading.
+            }
+          }
+          rows = mergeFrontReadings(rows, recovered);
+          diagnostics['Dianteiro'] = '${diagnostics['Dianteiro'] ?? ''} '
+              'Segunda leitura: $attempted células isoladas; '
+              '${recovered.length} candidatos adicionais, não confirmados.';
+        } catch (_) {
+          // Keep the first two OCR passes intact if targeted OCR is unavailable.
+        }
+      }
       return OcrResult(result.text, referenceRows: rows,
         bluePass: enhanced, diagnostics: Map.unmodifiable(diagnostics));
     } finally {
