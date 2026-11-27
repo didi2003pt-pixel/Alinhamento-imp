@@ -19,7 +19,7 @@ Flutter/Dart (Android/iOS), SQLite para metadados, diretório privado da aplica�
 
 ## Entregas incrementais
 - [x] 00 — Especificação e limites do projeto.
-- [ ] 01 — Base Flutter, identidade visual, navegação Início / Novo relatório / Histórico / Definições e primeiro APK de teste.
+- [x] 01 — Base Flutter, identidade visual, navegação Início / Novo relatório / Histórico / Definições e primeiro APK de teste.
 - [ ] 02 — Câmara, galeria, qualidade da captura e armazenamento local.
 - [ ] 03 — OCR e parser CORGHI com testes de sinais, unidades, campos ausentes e tipos de ecrã; requer fotografias reais anonimizadas dos resultados.
 - [ ] 04 — Revisão técnica e PDF A4 profissional com dados confirmados.
@@ -32,5 +32,23 @@ Cada etapa: alteração pequena, testes, artefacto quando aplicável, validaçã
 ## Instalação e distribuição
 Android: APK de teste através de GitHub Actions/artefactos; APK de produção assinado com chave preservada para futuras atualizações. iOS: build macOS/Xcode, assinatura e canal Apple autorizado (TestFlight para testes, distribuição definitiva a definir). Não é possível instalar um IPA arbitrário como um APK. TestFlight tem validade limitada por build.
 
-## Estado
-A especificação inicial não é ainda uma aplicação compilada. Não existem medições reais confirmadas, OCR implementado ou APK nesta etapa. O logótipo e os contactos oficiais serão fornecidos mais tarde.
+## Estado de validação (27/11/2026)
+
+O main mantém a versão 0.1.0, instalada e testada no Android. As funcionalidades em desenvolvimento estão isoladas; os testes de código não substituem a validação no telefone.
+
+| Etapa | Branch | Evidência |
+|---|---|---|
+| 01 | main | Interface e navegação confirmadas pelo utilizador |
+| 02 / 03A | etapa-03a-ocr | APK Alpha 1 instalado; câmara, galeria, armazenamento e leitura de texto confirmados; precisão numérica insuficientemente avaliada |
+| 03B | etapa-03b-validacao | [Testes de domínio aprovados](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46040129409) |
+| 03C | etapa-03c-tabela-corghi | [Build Alpha 2](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46042006509); análise e testes passaram; aguarda validação no dispositivo |
+| 03C regressão | etapa-03c-regressao | [Testes aprovados](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46042197111), 15 linhas e 42 células de referência com coordenadas simuladas, não OCR real |
+| 04 | etapa-04-pdf | [Gerador de PDF experimental aprovado](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46040560315), sem integração na app |
+
+### Porta de qualidade antes de integrar
+1. Testar Alpha 2 com a fotografia original de referências, incluindo sinais negativos, colunas e células vazias. Consultar docs/TESTE-03C.md na branch etapa-03c-regressao.
+2. Obter exemplos anonimizados do ecrã de resultados de alinhamento, confirmar notação angular e implementar a associação real antes/depois. Não emitir relatório de cliente a partir de uma fotografia de referências.
+3. Integrar alterações validadas numa única linha de desenvolvimento, reconciliando as branches de validação, OCR e PDF, e repetir todos os testes.
+4. Implementar biblioteca, partilha e backup/restauro; definir assinatura Android estável antes de guardar dados reais. Manter a instalação existente até existir um artefacto validado e preservar as fotografias de teste antes de substituir a app.
+
+O logótipo e os contactos oficiais ainda não foram fornecidos. O iOS não foi compilado nem assinado. A versão atual é experimental e não deve ser utilizada para emissão de documentos de clientes.
