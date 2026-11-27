@@ -1,3 +1,6 @@
 # Etapa 03D — revisão temporária de referências
 
 Branch experimental separada da correção Alpha 3. Permite consultar a imagem inteira e ampliá-la, selecionar um candidato ou editar cada célula, confirmar a notação com sinal explícito, duas casas e grau, marcar ausência e voltar a deixar uma célula por rever. A revisão é temporária, desaparece ao fechar e não altera as capturas originais nem a leitura OCR. Não gera documentos, não valida unidades físicas, não confirma medições e não utiliza dados reais. O teste verifica apenas a sintaxe do valor; a interface ainda não foi testada no smartphone. Só integrar após validar Alpha 3.
+
+## APK de teste Alpha 4
+A análise e testes da revisão passaram no run 46043930901. Esta versão incrementa o número de versão e ativa o build Android nesta branch. Inclui as correções Alpha 3 e a revisão temporária, sem alterar o motor validado em testes. Testar com a foto original: verificar eixo traseiro, sinais, falsos conflitos, edição de uma célula, ausência e ampliação. A revisão não persiste ao fechar. Preservar fotografias antes de substituir o APK debug; assinaturas podem diferir. Não entregar documentos a clientes. A Alpha 3 permanece independente e nenhuma alteração foi integrada no main.
