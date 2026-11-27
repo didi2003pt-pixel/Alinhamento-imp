@@ -165,10 +165,12 @@ class _CapturePageState extends State<CapturePage> {
         message = 'Fotografia guardada no dispositivo. Ainda não é um relatório.';
       });
     } catch (error) {
-      if (mounted) setState(() {
-        failed = true;
-        message = error is FormatException ? error.message : 'Não foi possível guardar a fotografia.';
-      });
+      if (mounted) {
+        setState(() {
+          failed = true;
+          message = error is FormatException ? error.message : 'Não foi possível guardar a fotografia.';
+        });
+      }
     } finally {
       if (mounted) setState(() { busy = false; });
     }
