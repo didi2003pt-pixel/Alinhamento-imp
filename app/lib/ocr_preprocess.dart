@@ -29,7 +29,8 @@ List<String> prepareOcrImages(List<String> paths) {
 
 
 class FrontCropRequest {
-  const FrontCropRequest(this.source, this.destination, this.targets);
+  const FrontCropRequest(this.source, this.destination, this.targets, {this.alternate = false});
+  final bool alternate;
   final String source;
   final String destination;
   final List<FrontReadTarget> targets;
@@ -56,7 +57,8 @@ List<String?> prepareFrontCrops(FrontCropRequest request) {
     final crop = img.copyCrop(source, x: left, y: top, width: width, height: height);
     final enlarged = img.copyResize(crop, width: width * 3, height: height * 3,
       interpolation: img.Interpolation.linear);
-    final path = '${request.destination}/front-$i.png';
+    final prefix = request.alternate ? 'front-original' : 'front';
+    final path = '${request.destination}/$prefix-$i.png';
     File(path).writeAsBytesSync(img.encodePng(enlarged));
     output.add(path);
   }

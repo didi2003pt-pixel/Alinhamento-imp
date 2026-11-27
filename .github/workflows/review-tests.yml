@@ -1,7 +1,7 @@
 name: CORGHI - revisão de referências
 on:
   push:
-    branches: [etapa-03d-revisao, etapa-03e-rascunhos, etapa-04c-fluxo-teste, etapa-05a-arquivo, etapa-05c-partilha, etapa-03f-sinais-ocr, etapa-05d-veiculo, etapa-03g-colunas-ocr, etapa-03h-dianteiro, etapa-03i-qualidade-eixos, etapa-03j-coerencia]
+    branches: [etapa-03d-revisao, etapa-03e-rascunhos, etapa-04c-fluxo-teste, etapa-05a-arquivo, etapa-05c-partilha, etapa-03f-sinais-ocr, etapa-05d-veiculo, etapa-03g-colunas-ocr, etapa-03h-dianteiro, etapa-03i-qualidade-eixos, etapa-03j-coerencia, etapa-03k-contraste-dianteiro]
   workflow_dispatch:
 permissions:
   contents: read

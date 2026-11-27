@@ -1,0 +1,5 @@
+# Contraste alternativo dianteiro
+
+Teste Alpha 14 de 27/11: sete valores nominais dianteiros prioritários coincidem numericamente com a foto de referência, com alguns avisos de sinal/unidade. Dos 15 campos prioritários, 5 sem avisos, 9 duvidosos e 1 sem leitura. Tol. negativa da semi-convergência ausente e tol. negativa do avanço sem sinal explícito. King Pin esquerdo em conflito, traseiro com ângulo de impulso ausente. Não confundir resultado desta fotografia com precisão geral.
+
+A intervenção experimental repete a leitura de até 8 recortes prioritários que permaneçam ausentes ou duvidosos, dando prioridade aos ausentes, usando a imagem original a cores em vez do contraste azul. Preserva todas as leituras e não toca em valores sem avisos. Ficheiros temporários distintos; nenhum dado inferido, nenhuma alteração à máquina ou edição manual obrigatória. Testes sintéticos e eficácia/latência no telefone ainda por validar. A Alpha 14 disponível não é alterada. A recuperação do King Pin e do ângulo de impulso permanece pendente.

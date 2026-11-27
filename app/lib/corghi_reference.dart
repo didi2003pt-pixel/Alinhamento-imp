@@ -213,6 +213,30 @@ String? frontCropCandidate(String raw) {
   return text;
 }
 
+/// Re-read only still-uncertain priority cells, retaining their original
+/// geometry. Missing readings come first; resolved cells are not touched.
+List<FrontReadTarget> alternateFrontTargets(
+    List<ReferenceRow> rows, List<FrontReadTarget> targets, {int limit = 8}) {
+  final missing = <FrontReadTarget>[];
+  final uncertain = <FrontReadTarget>[];
+  final front = {for (final row in rows.where((r) => r.axle == 'Dianteiro'))
+    row.label: row};
+  for (final target in targets) {
+    final row = front[target.label];
+    final c = target.column;
+    if (row == null || !frontPriorityLabels.contains(row.label) ||
+        c < 0 || c >= row.cells.length ||
+        (row.global ? (c == 1 || c == 2) : c == 0)) continue;
+    final cell = row.cells[c];
+    if (cell.candidates.isEmpty) {
+      missing.add(target);
+    } else if (cell.needsReview(c)) {
+      uncertain.add(target);
+    }
+  }
+  return List.unmodifiable([...missing, ...uncertain].take(math.max(0, limit)));
+}
+
 /// Never discard an independent reading, even if a crop appears clearer.
 List<ReferenceRow> mergeFrontReadings(
     List<ReferenceRow> rows, Map<FrontReadTarget, String> readings) {

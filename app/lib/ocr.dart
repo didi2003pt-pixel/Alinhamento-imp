@@ -130,6 +130,37 @@ class OnDeviceOcr {
           // Keep the first two OCR passes intact if targeted OCR is unavailable.
         }
       }
+      if (blue != null && temp != null) {
+        final selected = alternateFrontTargets(rows, targets);
+        if (selected.isNotEmpty) {
+          try {
+            // The original prepared colour image shares the same geometry
+            // as the blue pass. It may preserve signs lost by the filter.
+            final crops = await compute(prepareFrontCrops,
+              FrontCropRequest(primary, temp.path, selected, alternate: true));
+            final recovered = <FrontReadTarget, String>{};
+            var attempted = 0;
+            for (var i = 0; i < crops.length; i++) {
+              final path = crops[i];
+              if (path == null) continue;
+              try {
+                attempted++;
+                final read = await recognizer.processImage(InputImage.fromFilePath(path));
+                final candidate = frontCropCandidate(read.text);
+                if (candidate != null) recovered[selected[i]] = candidate;
+              } catch (_) {
+                // A failed crop must not affect other values.
+              }
+            }
+            rows = mergeFrontReadings(rows, recovered);
+            diagnostics['Dianteiro'] = '${diagnostics['Dianteiro'] ?? ''} '
+                'Contraste original: $attempted células; '
+                '${recovered.length} candidatos adicionais, não confirmados.';
+          } catch (_) {
+            // Preserve all prior OCR results if the alternate pass fails.
+          }
+        }
+      }
       for (final axle in ['Dianteiro', 'Traseiro']) {
         final consistency = checkReferenceToe(rows, axle);
         diagnostics[axle] = '${diagnostics[axle] ?? ''} '
