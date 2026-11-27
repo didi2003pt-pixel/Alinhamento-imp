@@ -1,0 +1,3 @@
+# Regressão dos pares unidos
+
+Testes adicionais isolados da Alpha 13 em compilação. Substituem os pares esquerdo/direito da transcrição sintética por caixas OCR unidas; comparam cada célula e preservam as tolerâncias e campos vazios. Testam valores assimétricos e rejeição fora da linha. As caixas são simuladas e não demonstram precisão do OCR real. A fotografia não é publicada. Não há alterações ao código da aplicação.
