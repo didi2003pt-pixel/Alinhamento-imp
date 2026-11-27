@@ -6,7 +6,7 @@ Aplicação móvel instalável para transformar fotografias de ecrãs de alinham
 - Android e iOS, com interface nativa Flutter, não PWA nem site.
 - Máquina CORGHI totalmente isolada: sem Internet, rede, instalação ou alteração de software/calibração.
 - Captura pela câmara ou importação da galeria; OCR local, sem serviço externo obrigatório.
-- Revisão das medições antes da emissão: distinguir referência, tolerâncias, medições iniciais e finais; preservar sinais, unidades e precisão; não inventar dados. Um ecrã «Resumo dos dados do banco» não comprova medições reais.
+- Fluxo principal obrigatório: fotografar → leitura automática local → gerar PDF, sem confirmação campo a campo nem edição obrigatória. Correções manuais opcionais, preservadas e identificadas. Assinalar valores incertos ou não lidos; não inventar sinais, algarismos ou unidades. Distinguir referências, tolerâncias e medições reais. Um ecrã «Resumo dos dados do banco» não comprova medições reais. PDFs de teste não são documentos de clientes.
 - PDF A4 com identidade MULTIPNEUS, identificação do veículo, data, número de relatório, valores disponíveis, tolerâncias e estado quando verificável. Dados ausentes explicitamente identificados.
 - Histórico pesquisável por matrícula, data e veículo; abrir, partilhar e reimprimir PDFs; conservar fotografia original.
 - Persistência local em SQLite e ficheiros privados da aplicação. Cópia de segurança e restauro explícitos antes de utilização em produção; controlar acesso e espaço ocupado, sem eliminar relatórios automaticamente.
@@ -41,12 +41,15 @@ O main mantém a versão 0.1.0, instalada e testada no Android. As funcionalidad
 | 01 | main | Interface e navegação confirmadas pelo utilizador |
 | 02 / 03A | etapa-03a-ocr | APK Alpha 1 instalado; câmara, galeria, armazenamento e leitura de texto confirmados; precisão numérica insuficientemente avaliada |
 | 03B | etapa-03b-validacao | [Testes de domínio aprovados](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46040129409) |
-| 03C | etapa-03c-tabela-corghi | [Build Alpha 2](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46042006509); análise e testes passaram; aguarda validação no dispositivo |
+| 03C | etapa-03c-tabela-corghi | [Build Alpha 2](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46042006509); teste real mostrou falsos conflitos, perda de sinais e eixo traseiro vazio |
 | 03C regressão | etapa-03c-regressao | [Testes aprovados](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46042197111), 15 linhas e 42 células de referência com coordenadas simuladas, não OCR real |
+| 03D | etapa-03d-revisao | [Alpha 4](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46045429344); teste real recuperou convergência e cambagem traseiras; interface de revisão abriu; ângulo de impulso e outras células ainda ausentes |
+| 03E / 04A | etapa-03e-rascunhos | [Alpha 5](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46045892973); rascunhos e PDF de teste integrados; teste real revelou obrigatoriedade indevida de confirmação manual |
+| 04C | etapa-03e-rascunhos | [Alpha 7](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46048652467); geração direta sem edição; primeira análise falhou por regra de estilo, corrigida; nova compilação por validar |
 | 04 | etapa-04-pdf | [Gerador de PDF experimental aprovado](https://github.com/didi2003pt-pixel/Alinhamento-imp/actions/runs/46040560315), sem integração na app |
 
 ### Porta de qualidade antes de integrar
-1. Testar Alpha 2 com a fotografia original de referências, incluindo sinais negativos, colunas e células vazias. Consultar docs/TESTE-03C.md na branch etapa-03c-regressao.
+1. Testar Alpha 7 com a fotografia original de referências: gerar PDF diretamente com zero edições; verificar valores, sinais e avisos; corrigir apenas se desejado. Testar reabertura e modo avião. Consultar docs/ETAPA-04C-ALPHA7.md na branch etapa-03e-rascunhos. Melhorar leitura das células em falta antes de uso profissional.
 2. Obter exemplos anonimizados do ecrã de resultados de alinhamento, confirmar notação angular e implementar a associação real antes/depois. Não emitir relatório de cliente a partir de uma fotografia de referências.
 3. Integrar alterações validadas numa única linha de desenvolvimento, reconciliando as branches de validação, OCR e PDF, e repetir todos os testes.
 4. Implementar biblioteca, partilha e backup/restauro; definir assinatura Android estável antes de guardar dados reais. Manter a instalação existente até existir um artefacto validado e preservar as fotografias de teste antes de substituir a app.
