@@ -26,7 +26,7 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
     final choice = await showDialog<_Choice>(
       context: context,
       builder: (context) => _CellDialog(
-        title: row.label + ' · ' + labels[c],
+        title: '${row.label} · ${labels[c]}',
         candidates: cell.candidates,
         initial: reviewed.containsKey(key) ? reviewed[key] ?? '' :
             (cell.conflict || cell.candidates.isEmpty ? '' : cell.display),
@@ -68,7 +68,7 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
               icon: const Icon(Icons.zoom_in),
               label: const Text('Ampliar fotografia original'),
             ),
-            Text(reviewed.length.toString() + ' de $count campos revistos',
+            Text('${reviewed.length} de $count campos revistos',
               style: Theme.of(context).textTheme.titleMedium),
             LinearProgressIndicator(value: count == 0 ? 0 : reviewed.length / count),
             const SizedBox(height: 8),
