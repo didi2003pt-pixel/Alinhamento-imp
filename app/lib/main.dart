@@ -59,7 +59,12 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   void navigate(int index) => setState(() => tab = index);
-  void retry() => setState(() => storage = widget.loadStorage());
+  void retry() {
+    final next = widget.loadStorage();
+    setState(() {
+      storage = next;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
