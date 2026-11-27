@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'corghi_reference.dart';
 import 'reference_review.dart';
+import 'reference_draft_store.dart' show ReferenceDraftStore;
+import 'reference_pdf.dart';
 import 'ocr_preprocess.dart';
 
 enum ScreenKind { empty, reference, unverified }
@@ -154,6 +156,29 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
     }
   }
 
+  Future<void> _openReferencePdf(OcrResult current) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final rows = current.referenceRows;
+      final reviewed = await ReferenceDraftStore(widget.photo).load(ReferenceDraftStore.keys(rows));
+      if (!mounted) return;
+      if (!ReferencePdf.canPreview(rows, reviewed)) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Não existem valores legíveis. Tente outra fotografia.')));
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (context) => ReferencePdfPage(rows: rows, reviewed: Map.unmodifiable(reviewed)),
+      ));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Não foi possível abrir o PDF ou as correções guardadas.')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = result;
@@ -168,7 +193,7 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
               children: [
                 Text('Reconhecimento local', style: Theme.of(context).textTheme.headlineSmall),
                 const SizedBox(height: 8),
-                const Text('Teste de leitura. Os números, sinais e unidades podem estar incorretos. Não será emitido um relatório.'),
+                const Text('Leitura automática. Os valores duvidosos ficam assinalados no PDF de teste; corrigir é opcional.'),
                 const SizedBox(height: 18),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
@@ -202,7 +227,7 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                             ScreenKind.unverified => 'Tipo de ecrã não confirmado',
                           }, style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 8),
-                          const Text('Pode consultar os valores de referência abaixo. Não são resultados de um alinhamento de cliente; a emissão de relatório permanece bloqueada.'),
+                          const Text('Pode gerar o PDF de referências diretamente. Não são resultados de um alinhamento de cliente.'),
                         ],
                       ),
                     ),
@@ -210,11 +235,17 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                   const SizedBox(height: 16),
                   if (current.kind == ScreenKind.reference) ...[
                     FilledButton.icon(
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      onPressed: busy || !ReferencePdf.canPreview(current.referenceRows, const {})
+                          ? null : () => _openReferencePdf(current),
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('Gerar PDF de referências'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (context) => ReferenceReviewPage(photo: widget.photo, rows: current.referenceRows),
                       )),
                       icon: const Icon(Icons.edit_note),
-                      label: const Text('Rever valores de referência'),
+                      label: const Text('Corrigir valores (opcional)'),
                     ),
                     _ReferenceTables(result: current),
                   ],

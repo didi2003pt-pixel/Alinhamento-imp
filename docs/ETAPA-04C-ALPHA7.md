@@ -1,0 +1,3 @@
+# Alpha 7 — PDF direto, correções opcionais
+
+A leitura automática é a fonte por omissão; não se exige confirmar cada célula. O botão Gerar PDF de referências abre a pré-visualização diretamente a partir da leitura e carrega correções guardadas, se existirem. A edição é secundária e opcional. O PDF distingue células não lidas, conflitos e notação duvidosa; não inventa sinais ou dígitos e preserva candidatos sem conflito. Continua a ser um documento de teste de referências, não relatório de medições de cliente. Não há impressão ou partilha nesta etapa. Motor OCR inalterado; precisão e fluxo ainda por validar no dispositivo. Testes automatizados incluem PDF com zero edições, ausência, conflitos e correções opcionais.

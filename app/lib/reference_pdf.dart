@@ -14,9 +14,22 @@ class ReferencePdf {
   static String cell(ReferenceRow row, int column, Map<String, String?> reviewed) {
     if (!ReferenceDraftStore.columns(row).contains(column)) return 'N/A';
     final key = ReferenceDraftStore.key(row, column);
-    if (!reviewed.containsKey(key)) return 'Por rever';
-    return reviewed[key] ?? 'Ausente';
+    if (reviewed.containsKey(key)) return reviewed[key] ?? 'Ausente';
+    final candidate = row.cells[column];
+    if (candidate.candidates.isEmpty) return 'Não lido';
+    if (candidate.conflict) return 'Conflito *';
+    final uncertain = candidate.needsSignReview || candidate.needsFormatReview ||
+        candidate.needsUnitReview;
+    return uncertain ? '${candidate.display} *' : candidate.display;
   }
+
+  static bool canPreview(List<ReferenceRow> rows, Map<String, String?> reviewed) =>
+      rows.any((row) => ReferenceDraftStore.columns(row).any((column) {
+        final key = ReferenceDraftStore.key(row, column);
+        if (reviewed.containsKey(key)) return reviewed[key] != null;
+        final candidate = row.cells[column];
+        return candidate.candidates.isNotEmpty && !candidate.conflict;
+      }));
 
   static Future<Uint8List> preview({
     required List<ReferenceRow> rows,
@@ -24,10 +37,10 @@ class ReferencePdf {
     required DateTime date,
   }) async {
     final allowed = ReferenceDraftStore.keys(rows);
-    if (!reviewed.values.any((v) => v != null) ||
+    if (!canPreview(rows, reviewed) ||
         reviewed.entries.any((e) => !allowed.contains(e.key) ||
           (e.value != null && !validReferenceNotation(e.value!)))) {
-      throw const FormatException('Referências revistas inválidas ou inexistentes.');
+      throw const FormatException('Não existem valores legíveis ou há correções inválidas.');
     }
     final bold = pw.Font.helveticaBold();
     final regular = pw.Font.helvetica();
@@ -68,7 +81,7 @@ class ReferencePdf {
         pw.Text('Pré-visualização de dados do banco. Data de geração: $stamp.',
           style: const pw.TextStyle(fontSize: 10, color: muted)),
         pw.SizedBox(height: 8),
-        pw.Text('${reviewed.length} de ${allowed.length} campos revistos. Só são apresentados valores revistos manualmente.',
+        pw.Text('${reviewed.length} de ${allowed.length} campos revistos manualmente. Os restantes valores são leitura automática não verificada.',
           style: const pw.TextStyle(fontSize: 10, color: ink)),
         pw.SizedBox(height: 14),
         for (final axle in ['Dianteiro', 'Traseiro']) ...[
@@ -102,8 +115,8 @@ class ReferencePdf {
         ],
         pw.Container(
           color: light, padding: const pw.EdgeInsets.all(10),
-          child: pw.Text('Por rever: não confirmado. Ausente: assinalado manualmente. N/A: não aplicável. '
-            'A notação é preservada sem conversão. Esta ficha não contém medições de um veículo, não calcula tolerâncias e não certifica um alinhamento.',
+          child: pw.Text('*: leitura duvidosa ou divergente. Não lido: sem candidato. Ausente: assinalado manualmente. N/A: não aplicável. '
+            'Os números automáticos são candidatos OCR, não valores certificados. A notação é preservada sem conversão. Esta ficha não contém medições de um veículo, não calcula tolerâncias e não certifica um alinhamento.',
             style: const pw.TextStyle(fontSize: 9, color: muted)),
         ),
       ],

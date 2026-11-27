@@ -8,6 +8,28 @@ import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 export 'reference_draft_store.dart' show validReferenceNotation;
 
+class ReferencePdfPage extends StatelessWidget {
+  const ReferencePdfPage({super.key, required this.rows, required this.reviewed});
+  final List<ReferenceRow> rows;
+  final Map<String, String?> reviewed;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = DateTime.now();
+    return Scaffold(
+      appBar: AppBar(title: const Text('PDF de referências · Teste')),
+      body: PdfPreview(
+        initialPageFormat: PdfPageFormat.a4,
+        canChangePageFormat: false,
+        canChangeOrientation: false,
+        allowPrinting: false,
+        allowSharing: false,
+        build: (_) => ReferencePdf.preview(rows: rows, reviewed: reviewed, date: date),
+      ),
+    );
+  }
+}
+
 class ReferenceReviewPage extends StatefulWidget {
   const ReferenceReviewPage({super.key, required this.photo, required this.rows});
   final File photo;
@@ -125,28 +147,16 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: loading || saving || loadFailed ||
-                  !reviewed.values.any((value) => value != null) ? null : () {
+                  !ReferencePdf.canPreview(widget.rows, reviewed) ? null : () {
                 final snapshot = Map<String, String?>.unmodifiable(reviewed);
-                final date = DateTime.now();
                 Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (context) => Scaffold(
-                    appBar: AppBar(title: const Text('PDF de referências · Teste')),
-                    body: PdfPreview(
-                      initialPageFormat: PdfPageFormat.a4,
-                      canChangePageFormat: false,
-                      canChangeOrientation: false,
-                      allowPrinting: false,
-                      allowSharing: false,
-                      build: (_) => ReferencePdf.preview(
-                        rows: widget.rows, reviewed: snapshot, date: date),
-                    ),
-                  ),
+                  builder: (context) => ReferencePdfPage(rows: widget.rows, reviewed: snapshot),
                 ));
               },
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('Pré-visualizar PDF de referências'),
             ),
-            const Text('Confirme pelo menos um valor para testar o PDF. Não é um relatório de alinhamento.'),
+            const Text('A correção é opcional. O PDF usa os valores lidos e as correções guardadas.'),
 
             for (final axle in ['Dianteiro', 'Traseiro']) ...[
               const SizedBox(height: 20),
