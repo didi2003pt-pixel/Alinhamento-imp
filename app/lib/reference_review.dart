@@ -7,12 +7,14 @@ import 'reference_draft_store.dart';
 import 'reference_pdf.dart';
 import 'reference_pdf_archive.dart';
 import 'reference_test_pdf_preview.dart';
+import 'vehicle_identity.dart';
 export 'reference_draft_store.dart' show validReferenceNotation;
 
 class ReferencePdfPage extends StatefulWidget {
-  const ReferencePdfPage({super.key, required this.rows, required this.reviewed});
+  const ReferencePdfPage({super.key, required this.rows, required this.reviewed, this.identity = const VehicleIdentity()});
   final List<ReferenceRow> rows;
   final Map<String, String?> reviewed;
+  final VehicleIdentity identity;
 
   @override
   State<ReferencePdfPage> createState() => _ReferencePdfPageState();
@@ -31,9 +33,9 @@ class _ReferencePdfPageState extends State<ReferencePdfPage> {
 
   Future<Uint8List> _generate() async {
     final bytes = await ReferencePdf.preview(
-      rows: widget.rows, reviewed: widget.reviewed, date: DateTime.now());
+      rows: widget.rows, reviewed: widget.reviewed, date: DateTime.now(), identity: widget.identity);
     try {
-      await ReferencePdfArchive().save(bytes);
+      await ReferencePdfArchive().save(bytes, identity: widget.identity);
       if (mounted) setState(() => saved = true);
     } catch (_) {
       if (mounted) setState(() => archiveFailed = true);
@@ -63,9 +65,10 @@ class _ReferencePdfPageState extends State<ReferencePdfPage> {
 }
 
 class ReferenceReviewPage extends StatefulWidget {
-  const ReferenceReviewPage({super.key, required this.photo, required this.rows});
+  const ReferenceReviewPage({super.key, required this.photo, required this.rows, this.identity = const VehicleIdentity()});
   final File photo;
   final List<ReferenceRow> rows;
+  final VehicleIdentity identity;
   @override
   State<ReferenceReviewPage> createState() => _ReferenceReviewPageState();
 }
@@ -182,7 +185,7 @@ class _ReferenceReviewPageState extends State<ReferenceReviewPage> {
                   !ReferencePdf.canPreview(widget.rows, reviewed) ? null : () {
                 final snapshot = Map<String, String?>.unmodifiable(reviewed);
                 Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (context) => ReferencePdfPage(rows: widget.rows, reviewed: snapshot),
+                  builder: (context) => ReferencePdfPage(rows: widget.rows, reviewed: snapshot, identity: widget.identity),
                 ));
               },
               icon: const Icon(Icons.picture_as_pdf_outlined),

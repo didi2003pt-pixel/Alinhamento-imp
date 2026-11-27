@@ -3,6 +3,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'corghi_reference.dart';
 import 'reference_draft_store.dart';
+import 'vehicle_identity.dart';
 
 /// PDF preview of database references, never a customer measurement report.
 class ReferencePdf {
@@ -41,6 +42,7 @@ class ReferencePdf {
     required List<ReferenceRow> rows,
     required Map<String, String?> reviewed,
     required DateTime date,
+    VehicleIdentity identity = const VehicleIdentity(),
   }) async {
     final allowed = ReferenceDraftStore.keys(rows);
     if (!canPreview(rows, reviewed) ||
@@ -86,6 +88,15 @@ class ReferencePdf {
         pw.SizedBox(height: 6),
         pw.Text('Pré-visualização de dados do banco. Data de geração: $stamp.',
           style: const pw.TextStyle(fontSize: 10, color: muted)),
+        if (!identity.isEmpty) ...[
+          pw.SizedBox(height: 8),
+          pw.Container(color: light, padding: const pw.EdgeInsets.all(8),
+            child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              if (identity.plate.isNotEmpty) pw.Text('Matrícula: ${identity.plate}', style: pw.TextStyle(font: bold, fontSize: 10)),
+              if (identity.vehicle.isNotEmpty) pw.Text('Veículo: ${identity.vehicle}', style: const pw.TextStyle(fontSize: 10)),
+              pw.Text('Identificação indicada pelo utilizador.', style: const pw.TextStyle(fontSize: 8, color: muted)),
+            ])),
+        ],
         pw.SizedBox(height: 8),
         pw.Text('${reviewed.length} de ${allowed.length} campos revistos manualmente. Os restantes valores são leitura automática não verificada.',
           style: const pw.TextStyle(fontSize: 10, color: ink)),

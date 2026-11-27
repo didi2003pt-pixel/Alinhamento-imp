@@ -3,9 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'reference_test_pdf_preview.dart';
 import 'reference_pdf_archive.dart';
+import 'vehicle_identity.dart';
 
 class ArchivedReference {
-  const ArchivedReference(this.file, this.date, this.bytes);
+  const ArchivedReference(this.file, this.date, this.bytes, {this.identity = const VehicleIdentity(), this.metadataError = false});
+  final VehicleIdentity identity;
+  final bool metadataError;
   final File file;
   final DateTime date;
   final int bytes;
@@ -36,10 +39,16 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
 
   Future<List<ArchivedReference>> _load() async {
     if (widget.load != null) return widget.load!();
-    final files = await ReferencePdfArchive().list();
+    final archive = ReferencePdfArchive();
+    final files = await archive.list();
     return Future.wait(files.map((file) async {
       final stat = await file.stat();
-      return ArchivedReference(file, stat.modified.toLocal(), stat.size);
+      try {
+        return ArchivedReference(file, stat.modified.toLocal(), stat.size,
+          identity: await archive.identityFor(file));
+      } catch (_) {
+        return ArchivedReference(file, stat.modified.toLocal(), stat.size, metadataError: true);
+      }
     }));
   }
 
@@ -72,7 +81,7 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
             ));
           }
           final all = snapshot.data ?? [];
-          final visible = all.where((entry) => entry.label.contains(query.trim())).toList();
+          final visible = all.where((entry) => entry.label.contains(query.trim()) || entry.identity.matches(query)).toList();
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -82,8 +91,8 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
                 onChanged: (value) => setState(() => query = value),
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search),
-                  labelText: 'Pesquisar por data ou hora',
-                  hintText: '27/11/2026',
+                  labelText: 'Pesquisar por matrícula, veículo ou data',
+                  hintText: 'AA-00-AA ou 27/11/2026',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -98,8 +107,10 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
               for (final entry in visible)
                 Card(child: ListTile(
                   leading: const Icon(Icons.picture_as_pdf_outlined),
-                  title: Text('Referências CORGHI · ${entry.label}'),
-                  subtitle: Text('PDF de teste · ${(entry.bytes / 1024).toStringAsFixed(1)} KB'),
+                  title: Text(entry.identity.isEmpty ? 'Referências CORGHI · ${entry.label}' :
+                    [entry.identity.plate, entry.identity.vehicle].where((s) => s.isNotEmpty).join(' · ')),
+                  subtitle: Text('${entry.label} · PDF de teste · ${(entry.bytes / 1024).toStringAsFixed(1)} KB'
+                    '${entry.metadataError ? ' · Identificação indisponível' : ''}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => _ArchivedPdfPage(file: entry.file),

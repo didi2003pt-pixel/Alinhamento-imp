@@ -6,6 +6,7 @@ import 'corghi_reference.dart';
 import 'reference_review.dart';
 import 'reference_draft_store.dart' show ReferenceDraftStore;
 import 'reference_pdf.dart';
+import 'vehicle_identity.dart';
 import 'ocr_preprocess.dart';
 
 enum ScreenKind { empty, reference, unverified }
@@ -125,6 +126,9 @@ class OcrReviewPage extends StatefulWidget {
 }
 
 class _OcrReviewPageState extends State<OcrReviewPage> {
+  final plate = TextEditingController();
+  final vehicle = TextEditingController();
+  VehicleIdentity get identity => VehicleIdentity.fromInput(plate.text, vehicle.text);
   OcrResult? result;
   bool busy = false;
   String? error;
@@ -137,6 +141,13 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
         _read();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    plate.dispose();
+    vehicle.dispose();
+    super.dispose();
   }
 
   Future<void> _read() async {
@@ -178,7 +189,7 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
         return;
       }
       await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (context) => ReferencePdfPage(rows: rows, reviewed: Map.unmodifiable(reviewed)),
+        builder: (context) => ReferencePdfPage(rows: rows, reviewed: Map.unmodifiable(reviewed), identity: identity),
       ));
     } catch (_) {
       if (mounted) {
@@ -231,9 +242,21 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                       icon: const Icon(Icons.picture_as_pdf_outlined),
                       label: const Text('Gerar PDF de referências'),
                     ),
+                    ExpansionTile(
+                      key: const Key('vehicle-optional'),
+                      title: const Text('Identificar veículo (opcional)'),
+                      children: [
+                        const Text('Apenas se desejar associar este PDF a uma matrícula.'),
+                        TextField(controller: plate, enabled: !busy,
+                          textCapitalization: TextCapitalization.characters, maxLength: 24,
+                          decoration: const InputDecoration(labelText: 'Matrícula')),
+                        TextField(controller: vehicle, enabled: !busy, maxLength: 80,
+                          decoration: const InputDecoration(labelText: 'Marca / modelo')),
+                      ],
+                    ),
                     OutlinedButton.icon(
                       onPressed: busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (context) => ReferenceReviewPage(photo: widget.photo, rows: current.referenceRows),
+                        builder: (context) => ReferenceReviewPage(photo: widget.photo, rows: current.referenceRows, identity: identity),
                       )),
                       icon: const Icon(Icons.edit_note),
                       label: const Text('Corrigir valores (opcional)'),
