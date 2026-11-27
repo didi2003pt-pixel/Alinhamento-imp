@@ -1,0 +1,21 @@
+// CI only: prefer the Google-hosted Maven Central mirror, preserving
+// Google Android and Gradle Plugin Portal repositories.
+def centralMirror = { repositories ->
+    repositories.maven {
+        name = 'MultipneusCentralMirror'
+        url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+    }
+}
+
+gradle.beforeSettings { settings ->
+    def repositories = settings.pluginManagement.repositories
+    centralMirror(repositories)
+    repositories.google()
+    repositories.gradlePluginPortal()
+    repositories.mavenCentral()
+}
+
+gradle.beforeProject { project ->
+    centralMirror(project.buildscript.repositories)
+    centralMirror(project.repositories)
+}
