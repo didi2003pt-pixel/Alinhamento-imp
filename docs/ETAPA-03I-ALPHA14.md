@@ -1,0 +1,5 @@
+# Alpha 14 — precisão dianteira
+
+Teste real da Alpha 13: PDF gerado com zero campos revistos manualmente. A captura mostra convergência total +00.00°, semi-convergência esquerda +00.00°, direita em conflito, cambagem esquerda em conflito, direita +00.00°, avanço esquerdo/direito +06.20 com avisos. A linha King Pin surge sem leitura, ao contrário de uma leitura anterior; investigar recuperação de rótulos/geometria e comparar a mesma fotografia. Esta observação não comprova a causa da diferença.
+
+Alpha 14 integra a leitura ampliada das células prioritárias dianteiras (testes 46071723812 aprovados) e indicadores separados por eixo (46071900255 aprovados). Mantém sinais e conflitos, sem corrigir números por inferência. A leitura dirigida depende de geometria e rótulos reconhecidos e não inclui King Pin nesta etapa. Não promete resolver a regressão King Pin. A validação deve comparar a mesma fotografia, contar campos dianteiros corretos/errados/ausentes contra transcrição e verificar duração da leitura, geração direta e arquivo. Não publicar fotografias ou dados reais. APK experimental, não relatório de medições de cliente.
