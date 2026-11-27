@@ -1,21 +1,32 @@
-// CI only: prefer the Google-hosted Maven Central mirror, preserving
-// Google Android and Gradle Plugin Portal repositories.
-def centralMirror = { repositories ->
+// CI only. Respect each build's dependency repository policy (including
+// Flutter's included Gradle build, which forbids project repositories).
+def addCentralMirror = { repositories ->
     repositories.maven {
         name = 'MultipneusCentralMirror'
         url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
     }
 }
 
+def allowProjectRepositories = false
 gradle.beforeSettings { settings ->
-    def repositories = settings.pluginManagement.repositories
-    centralMirror(repositories)
-    repositories.google()
-    repositories.gradlePluginPortal()
-    repositories.mavenCentral()
-}
+    def plugins = settings.pluginManagement.repositories
+    addCentralMirror(plugins)
+    plugins.google()
+    plugins.gradlePluginPortal()
+    plugins.mavenCentral()
 
+    def dependencies = settings.dependencyResolutionManagement.repositories
+    addCentralMirror(dependencies)
+    dependencies.google()
+    dependencies.mavenCentral()
+}
+gradle.settingsEvaluated { settings ->
+    allowProjectRepositories =
+        settings.dependencyResolutionManagement.repositoriesMode.get().name() == 'PREFER_PROJECT'
+}
 gradle.beforeProject { project ->
-    centralMirror(project.buildscript.repositories)
-    centralMirror(project.repositories)
+    if (allowProjectRepositories) {
+        addCentralMirror(project.buildscript.repositories)
+        addCentralMirror(project.repositories)
+    }
 }
