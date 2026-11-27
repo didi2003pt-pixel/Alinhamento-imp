@@ -13,6 +13,7 @@ python3 - "$target" <<'PY'
 from pathlib import Path
 import sys
 import plistlib
+import re
 root = Path(sys.argv[1])
 p = root / 'android/app/src/main/AndroidManifest.xml'
 s = p.read_text()
@@ -23,5 +24,8 @@ data['CFBundleDisplayName'] = 'MULTIPNEUS'
 data['NSCameraUsageDescription'] = 'Fotografar os resultados do alinhamento.'
 data['NSPhotoLibraryUsageDescription'] = 'Importar fotografias dos resultados do alinhamento.'
 p.write_bytes(plistlib.dumps(data))
+p = root / 'ios/Runner.xcodeproj/project.pbxproj'
+s = p.read_text()
+p.write_text(re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 15.5;', s))
 PY
 echo "Projeto Flutter preparado em $target"

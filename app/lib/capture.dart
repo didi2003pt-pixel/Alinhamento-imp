@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'ocr.dart';
 
 abstract class CaptureService {
   Future<XFile?> pick(ImageSource source);
@@ -237,7 +238,7 @@ class _CapturePageState extends State<CapturePage> {
               errorBuilder: (context, error, stack) => const Text('Não foi possível apresentar esta imagem. Tente outra fotografia.')),
           ),
           const SizedBox(height: 8),
-          const Text('Confirme os sinais, os números e a legibilidade. A leitura automática ainda não está disponível.'),
+          const Text('Confirme os sinais, os números e a legibilidade. Guarde a fotografia para testar a leitura.'),
           FilledButton(onPressed: busy ? null : _save, child: const Text('Guardar fotografia')),
           TextButton(onPressed: busy ? null : () => setState(() { preview = null; }), child: const Text('Descartar fotografia')),
         ],
@@ -251,12 +252,9 @@ class _CapturePageState extends State<CapturePage> {
                 errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
               title: const Text('Fotografia de alinhamento'),
               subtitle: const Text('Por interpretar'),
-              onTap: busy ? null : () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Fotografia guardada'),
-                  content: InteractiveViewer(child: Image.file(file)),
-                  actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+              onTap: busy ? null : () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => OcrReviewPage(photo: file),
                 ),
               ),
               trailing: IconButton(
@@ -269,7 +267,7 @@ class _CapturePageState extends State<CapturePage> {
         const SizedBox(height: 12),
         OutlinedButton(onPressed: busy ? null : widget.onBack, child: const Text('Voltar ao início')),
         const SizedBox(height: 12),
-        const Text('Versão de teste: fotografias locais, sem OCR nem emissão de PDF. Não utilizar dados reais de clientes.'),
+        const Text('Versão experimental: toque numa fotografia guardada para testar a leitura local. Não emite PDFs. Não utilizar dados reais de clientes.'),
       ],
     );
   }
