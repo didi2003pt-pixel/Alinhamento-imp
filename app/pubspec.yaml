@@ -16,6 +16,8 @@ dependencies:
   image: 4.5.4
   pdf: 3.11.3
   printing: 5.14.2
+  archive: 4.0.7
+  share_plus: 11.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'storage.dart';
 import 'capture.dart';
 import 'reference_library.dart';
+import 'test_backup_page.dart';
 
 const brand = Color(0xFFB91C24);
 const ink = Color(0xFF20242B);
@@ -229,9 +230,17 @@ class _WorkspaceState extends State<Workspace> {
               SizedBox(height: 8),
               Text('A aplicação não comunica com a máquina CORGHI. Nesta versão não envia dados para servidores.'),
               SizedBox(height: 12),
-              Text('Cópias de segurança e restauro: em preparação. Não utilizar para dados reais de clientes nesta fase.', style: TextStyle(color: muted)),
+              Text('Exportação de teste disponível nesta versão experimental; restauro em preparação. Não utilizar para dados reais de clientes nesta fase.', style: TextStyle(color: muted)),
             ],
           )),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const TestBackupPage(),
+            )),
+            icon: const Icon(Icons.archive_outlined),
+            label: const Text('Exportar arquivo de teste'),
+          ),
           const SizedBox(height: 12),
           const Panel(child: Row(children: [
             Icon(Icons.info_outline, color: muted),
