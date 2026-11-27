@@ -165,6 +165,9 @@ class _CapturePageState extends State<CapturePage> {
         preview = null;
         message = 'Fotografia guardada no dispositivo. Ainda não é um relatório.';
       });
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (context) => OcrReviewPage(photo: file),
+      ));
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -239,7 +242,7 @@ class _CapturePageState extends State<CapturePage> {
           ),
           const SizedBox(height: 8),
           const Text('Confirme os sinais, os números e a legibilidade. Guarde a fotografia para testar a leitura.'),
-          FilledButton(onPressed: busy ? null : _save, child: const Text('Guardar fotografia')),
+          FilledButton(onPressed: busy ? null : _save, child: const Text('Guardar e interpretar')),
           TextButton(onPressed: busy ? null : () => setState(() { preview = null; }), child: const Text('Descartar fotografia')),
         ],
         const SizedBox(height: 20),
@@ -251,7 +254,7 @@ class _CapturePageState extends State<CapturePage> {
               leading: Image.file(file, width: 52, height: 52, fit: BoxFit.cover,
                 errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
               title: const Text('Fotografia de alinhamento'),
-              subtitle: const Text('Por interpretar'),
+              subtitle: const Text('Abrir leitura'),
               onTap: busy ? null : () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (context) => OcrReviewPage(photo: file),

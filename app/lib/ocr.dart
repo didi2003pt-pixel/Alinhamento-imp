@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'corghi_reference.dart';
+import 'ocr_preprocess.dart';
 
 enum ScreenKind { empty, reference, unverified }
 
@@ -27,7 +30,9 @@ ScreenKind classifyScreen(String raw) {
 }
 
 class OcrResult {
-  const OcrResult(this.raw);
+  const OcrResult(this.raw, {this.referenceRows = const [], this.bluePass = false});
+  final List<ReferenceRow> referenceRows;
+  final bool bluePass;
   final String raw;
   ScreenKind get kind => classifyScreen(raw);
   // No report eligibility until the verified structured parser exists.
@@ -35,13 +40,64 @@ class OcrResult {
 }
 
 class OnDeviceOcr {
+  static OcrBox _box(String text, Rect r) =>
+      OcrBox(text, r.center.dx, r.center.dy, r.width, r.height);
+  static List<OcrBox> _lines(RecognizedText value) => [
+    for (final b in value.blocks)
+      for (final line in b.lines) _box(line.text, line.boundingBox),
+  ];
+  static List<OcrBox> _words(RecognizedText value) => [
+    for (final b in value.blocks)
+      for (final line in b.lines)
+        for (final word in line.elements) _box(word.text, word.boundingBox),
+  ];
+
   Future<OcrResult> read(File image) async {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    Directory? temp;
     try {
-      final result = await recognizer.processImage(InputImage.fromFilePath(image.path));
-      return OcrResult(result.text);
+      String primary = image.path;
+      String? blue;
+      try {
+        temp = await Directory.systemTemp.createTemp('multipneus-ocr-');
+        final paths = await compute(prepareOcrImages,
+          [image.path, '${temp.path}/original.png', '${temp.path}/blue.png']);
+        primary = paths[0];
+        blue = paths[1];
+      } catch (_) {
+        // Unsupported format or preprocessing failure: keep the original OCR.
+      }
+      final result = await recognizer.processImage(InputImage.fromFilePath(primary));
+      final kind = classifyScreen(result.text);
+      if (kind != ScreenKind.reference) return OcrResult(result.text);
+      final words = _words(result);
+      final numbers = [...words, ..._lines(result)];
+      var enhanced = false;
+      if (blue != null) {
+        try {
+          final second = await recognizer.processImage(InputImage.fromFilePath(blue));
+          numbers.addAll(_words(second));
+          numbers.addAll(_lines(second));
+          enhanced = true;
+        } catch (_) {
+          // Original pass remains usable; do not claim a successful second pass.
+        }
+      }
+      return OcrResult(result.text,
+        referenceRows: parseCorghiReference(_lines(result), words, numbers),
+        bluePass: enhanced);
     } finally {
-      await recognizer.close();
+      try {
+        await recognizer.close();
+      } finally {
+        if (temp != null) {
+          try {
+            await temp.delete(recursive: true);
+          } catch (_) {
+            // Temporary files are in the app cache, never in the document archive.
+          }
+        }
+      }
     }
   }
 }
@@ -58,6 +114,16 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
   OcrResult? result;
   bool busy = false;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _read();
+      }
+    });
+  }
 
   Future<void> _read() async {
     if (busy) return;
@@ -103,10 +169,8 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                 const SizedBox(height: 18),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: InteractiveViewer(
-                    child: Image.file(widget.photo, height: 240, fit: BoxFit.contain,
-                      errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')),
-                  ),
+                  child: Image.file(widget.photo, width: double.infinity, fit: BoxFit.fitWidth,
+                    errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')),
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
@@ -135,15 +199,17 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                             ScreenKind.unverified => 'Tipo de ecrã não confirmado',
                           }, style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 8),
-                          const Text('Emissão de relatório bloqueada. A validação de medições será implementada numa etapa posterior.'),
+                          const Text('Pode consultar os valores de referência abaixo. Não são resultados de um alinhamento de cliente; a emissão de relatório permanece bloqueada.'),
                         ],
                       ),
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text('Texto reconhecido (por confirmar)', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  SelectableText(current.raw.trim().isEmpty ? 'Sem texto.' : current.raw),
+                  if (current.kind == ScreenKind.reference) _ReferenceTables(result: current),
+                  ExpansionTile(
+                    title: const Text('Texto bruto (diagnóstico)'),
+                    children: [SelectableText(current.raw.trim().isEmpty ? 'Sem texto.' : current.raw)],
+                  ),
                 ],
               ],
             ),
@@ -152,4 +218,54 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
       ),
     );
   }
+}
+
+class _ReferenceTables extends StatelessWidget {
+  const _ReferenceTables({required this.result});
+  final OcrResult result;
+  @override
+  Widget build(BuildContext context) {
+    final rows = result.referenceRows;
+    final found = rows.where((r) => r.hasCandidate).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Tabela CORGHI · Referências', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text('$found de ${rows.length} linhas com candidatos. ${result.bluePass ? 'Contraste azul processado.' : 'Apenas leitura original.'}'),
+        const Text('— = não identificado ou não aplicável. Conflito = leituras divergentes. Nenhum valor está confirmado.'),
+        for (final axle in ['Dianteiro', 'Traseiro']) ...[
+          const SizedBox(height: 16),
+          Text('Eixo $axle', style: Theme.of(context).textTheme.titleMedium),
+          for (final row in rows.where((r) => r.axle == axle))
+            Card(child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(row.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 12, runSpacing: 8, children: [
+                    if (row.global) _cell('Global', row.cells[0]) else ...[
+                      _cell('Esquerda', row.cells[1]),
+                      _cell('Direita', row.cells[2]),
+                    ],
+                    _cell('Tol. −', row.cells[3]),
+                    _cell('Tol. +', row.cells[4]),
+                  ]),
+                ],
+              ),
+            )),
+        ],
+      ],
+    );
+  }
+  Widget _cell(String name, ReferenceCell cell) => SizedBox(
+    width: 120,
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(name, style: const TextStyle(fontSize: 12)),
+      Text(cell.display, style: const TextStyle(fontWeight: FontWeight.w600)),
+      if (cell.conflict) Text(cell.candidates.join(' / '), style: const TextStyle(fontSize: 11)),
+    ]),
+  );
 }
