@@ -216,6 +216,7 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                     _ReadSummary(rows: current.referenceRows),
                     const SizedBox(height: 16),
                     FilledButton.icon(
+                      key: const Key('generate-reference-pdf'),
                       onPressed: busy || !ReferencePdf.canPreview(current.referenceRows, const {})
                           ? null : () => _openReferencePdf(current),
                       icon: const Icon(Icons.picture_as_pdf_outlined),

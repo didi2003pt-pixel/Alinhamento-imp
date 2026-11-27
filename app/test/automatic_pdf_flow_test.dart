@@ -21,7 +21,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    final action = find.widgetWithText(FilledButton, 'Gerar PDF de referências');
+    final action = find.byKey(const Key('generate-reference-pdf'));
     expect(action, findsOneWidget);
     expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
     expect(find.text('Corrigir valores (opcional)'), findsOneWidget);
