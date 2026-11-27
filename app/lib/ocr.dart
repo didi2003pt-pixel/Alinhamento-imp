@@ -30,7 +30,8 @@ ScreenKind classifyScreen(String raw) {
 }
 
 class OcrResult {
-  const OcrResult(this.raw, {this.referenceRows = const [], this.bluePass = false});
+  const OcrResult(this.raw, {this.referenceRows = const [], this.bluePass = false, this.diagnostics = const {}});
+  final Map<String, String> diagnostics;
   final List<ReferenceRow> referenceRows;
   final bool bluePass;
   final String raw;
@@ -83,9 +84,10 @@ class OnDeviceOcr {
           // Original pass remains usable; do not claim a successful second pass.
         }
       }
-      return OcrResult(result.text,
-        referenceRows: parseCorghiReference(_lines(result), words, numbers),
-        bluePass: enhanced);
+      final diagnostics = <String, String>{};
+      final rows = parseCorghiReference(_lines(result), words, numbers, diagnostics: diagnostics);
+      return OcrResult(result.text, referenceRows: rows,
+        bluePass: enhanced, diagnostics: Map.unmodifiable(diagnostics));
     } finally {
       try {
         await recognizer.close();
@@ -237,6 +239,9 @@ class _ReferenceTables extends StatelessWidget {
         for (final axle in ['Dianteiro', 'Traseiro']) ...[
           const SizedBox(height: 16),
           Text('Eixo $axle', style: Theme.of(context).textTheme.titleMedium),
+          if (result.diagnostics[axle] != null)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(result.diagnostics[axle]!, style: Theme.of(context).textTheme.bodySmall)),
           for (final row in rows.where((r) => r.axle == axle))
             Card(child: Padding(
               padding: const EdgeInsets.all(12),
@@ -266,6 +271,9 @@ class _ReferenceTables extends StatelessWidget {
       Text(name, style: const TextStyle(fontSize: 12)),
       Text(cell.display, style: const TextStyle(fontWeight: FontWeight.w600)),
       if (cell.conflict) Text(cell.candidates.join(' / '), style: const TextStyle(fontSize: 11)),
+      if (!cell.conflict && cell.needsSignReview) const Text('Sinal a confirmar', style: TextStyle(fontSize: 11, color: Color(0xFF9A5200))),
+      if (!cell.conflict && cell.needsFormatReview) const Text('Formato a confirmar', style: TextStyle(fontSize: 11, color: Color(0xFF9A5200))),
+      if (!cell.conflict && cell.needsUnitReview) const Text('Unidade a confirmar', style: TextStyle(fontSize: 11, color: Color(0xFF9A5200))),
     ]),
   );
 }
