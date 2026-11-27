@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'corghi_reference.dart';
+import 'reference_toe_consistency.dart';
 import 'reference_read_counts.dart';
 import 'reference_review.dart';
 import 'reference_draft_store.dart' show ReferenceDraftStore;
@@ -128,6 +129,11 @@ class OnDeviceOcr {
         } catch (_) {
           // Keep the first two OCR passes intact if targeted OCR is unavailable.
         }
+      }
+      for (final axle in ['Dianteiro', 'Traseiro']) {
+        final consistency = checkReferenceToe(rows, axle);
+        diagnostics[axle] = '${diagnostics[axle] ?? ''} '
+            '${toeConsistencyMessage(consistency)}';
       }
       return OcrResult(result.text, referenceRows: rows,
         bluePass: enhanced, diagnostics: Map.unmodifiable(diagnostics));
