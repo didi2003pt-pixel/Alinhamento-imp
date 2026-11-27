@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'storage.dart';
+import 'capture.dart';
 
 const brand = Color(0xFFB91C24);
 const ink = Color(0xFF20242B);
@@ -13,8 +14,9 @@ void main() {
 }
 
 class AlignmentApp extends StatelessWidget {
-  const AlignmentApp({super.key, required this.loadStorage});
+  const AlignmentApp({super.key, required this.loadStorage, this.captureService});
   final Future<StorageStatus> Function() loadStorage;
+  final CaptureService? captureService;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -38,24 +40,27 @@ class AlignmentApp extends StatelessWidget {
             indicatorColor: Color(0xFFFBE4E5),
           ),
         ),
-        home: Workspace(loadStorage: loadStorage),
+        home: Workspace(loadStorage: loadStorage, captureService: captureService),
       );
 }
 
 class Workspace extends StatefulWidget {
-  const Workspace({super.key, required this.loadStorage});
+  const Workspace({super.key, required this.loadStorage, this.captureService});
   final Future<StorageStatus> Function() loadStorage;
+  final CaptureService? captureService;
   @override
   State<Workspace> createState() => _WorkspaceState();
 }
 
 class _WorkspaceState extends State<Workspace> {
   int tab = 0;
+  late final CaptureService captureService;
   late Future<StorageStatus> storage;
   @override
   void initState() {
     super.initState();
     storage = widget.loadStorage();
+    captureService = widget.captureService ?? LocalCaptureService();
   }
 
   void navigate(int index) => setState(() => tab = index);
@@ -181,24 +186,10 @@ class _WorkspaceState extends State<Workspace> {
         ],
       );
 
-  Widget _capture() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionHeading('Novo relatório', 'Fotografar, confirmar e partilhar.'),
-          const SizedBox(height: 22),
-          const Panel(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.camera_alt_outlined, color: brand, size: 40),
-              SizedBox(height: 16),
-              Text('Captura em preparação', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-              SizedBox(height: 8),
-              Text('A câmara e a importação da galeria serão ativadas na próxima versão. Não é possível criar relatórios nesta versão de teste.'),
-            ],
-          )),
-          const SizedBox(height: 16),
-          OutlinedButton(onPressed: () => navigate(0), child: const Text('Voltar ao início')),
-        ],
+  Widget _capture() => CapturePage(
+        service: captureService,
+        onStorageChanged: retry,
+        onBack: () => navigate(0),
       );
 
   Widget _documents(StorageStatus? status, bool failed) => Column(
@@ -233,7 +224,7 @@ class _WorkspaceState extends State<Workspace> {
           const Panel(child: Row(children: [
             Icon(Icons.info_outline, color: muted),
             SizedBox(width: 12),
-            Expanded(child: Text('Versão 0.1.0 · Protótipo de navegação')),
+            Expanded(child: Text('Versão 0.2.0 · Captura de teste')),
           ])),
         ],
       );

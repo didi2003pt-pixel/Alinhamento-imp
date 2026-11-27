@@ -12,12 +12,16 @@ cp -R "$root/app/." "$target/"
 python3 - "$target" <<'PY'
 from pathlib import Path
 import sys
+import plistlib
 root = Path(sys.argv[1])
 p = root / 'android/app/src/main/AndroidManifest.xml'
 s = p.read_text()
 p.write_text(s.replace('android:label="alignment_center"', 'android:label="MULTIPNEUS"'))
 p = root / 'ios/Runner/Info.plist'
-s = p.read_text()
-p.write_text(s.replace('<string>Alignment Center</string>', '<string>MULTIPNEUS</string>'))
+data = plistlib.loads(p.read_bytes())
+data['CFBundleDisplayName'] = 'MULTIPNEUS'
+data['NSCameraUsageDescription'] = 'Fotografar os resultados do alinhamento.'
+data['NSPhotoLibraryUsageDescription'] = 'Importar fotografias dos resultados do alinhamento.'
+p.write_bytes(plistlib.dumps(data))
 PY
 echo "Projeto Flutter preparado em $target"

@@ -1,7 +1,7 @@
 name: Android - APK de teste
 on:
   push:
-    branches: [main]
+    branches: [main, etapa-02-captura]
     paths:
       - 'app/**'
       - 'scripts/bootstrap.sh'
@@ -40,10 +40,10 @@ jobs:
       - name: Preparar ficheiro
         run: |
           mkdir -p dist
-          cp .build/alignment_center/build/app/outputs/flutter-apk/app-debug.apk dist/MULTIPNEUS-v0.1.0-debug.apk
+          cp .build/alignment_center/build/app/outputs/flutter-apk/app-debug.apk dist/MULTIPNEUS-v0.2.0-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: MULTIPNEUS-v0.1.0-android
-          path: dist/MULTIPNEUS-v0.1.0-debug.apk
+          name: MULTIPNEUS-v0.2.0-android
+          path: dist/MULTIPNEUS-v0.2.0-debug.apk
           if-no-files-found: error
           retention-days: 30
