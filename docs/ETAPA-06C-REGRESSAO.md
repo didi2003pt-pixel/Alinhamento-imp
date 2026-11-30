@@ -1,0 +1,3 @@
+# Regressão integrada do arquivo
+
+A correção da Alpha 15 passou análise e testes na execução 46508997553. A compilação APK ainda decorre. Este ramo independente acrescenta um teste de integração com PDF gerado pelo motor real, identidade fictícia, fotografia PNG sintética e rascunho guardado pelo serviço real. Verifica restauro, igualdade de bytes, data original, pesquisa pela matrícula, abertura do rascunho e nova exportação/restauro dos ficheiros recuperados. Não altera código da aplicação nem a compilação corrente. O teste não substitui validação de partilha/restauro no Android nem comprova proteção completa de dados de clientes; ficheiros fictícios exclusivamente. Continua pendente a assinatura de produção e fotografia de resultados reais da CORGHI.
