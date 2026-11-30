@@ -94,4 +94,40 @@ void main() {
     await expectLater(ReportPdf.preview(review: review, reportId: 'DEMO',
       date: DateTime(2026, 11, 27)), throwsStateError);
   });
+
+  test('full report and legend fit a page with long vehicle identification', () async {
+    final rows = [
+      for (final axle in Axle.values)
+        for (final position in Position.values)
+          for (final parameter in Parameter.values)
+            for (final phase in [Phase.initial, Phase.finalMeasurement])
+              if (MeasurementKey(axle, position, parameter, phase).isValid)
+                sample(axle, position, parameter, phase, '+170.999°'),
+    ];
+    expect(rows, hasLength(34));
+    final report = await ReportPdf.preview(
+      review: ReportReview(
+        vehicle: List.filled(80, 'W').join(), registration: 'ABCDEFGHIJKLMNOPQRSTUVWX',
+        identityConfirmed: true, rows: rows,
+      ),
+      reportId: 'DEMO-PDF-STRESS-002',
+      date: DateTime(2026, 11, 27, 16, 5),
+      vehicleReference: 'DEMO',
+      limits: {
+        for (final row in rows.where((row) => row.key.phase == Phase.finalMeasurement))
+          row.key: VerifiedLimits(
+            minimum: Angle.parse('-179.999°', AngleFormat.decimalDegrees)!,
+            maximum: Angle.parse('+179.999°', AngleFormat.decimalDegrees)!,
+            key: row.key,
+            vehicleReference: 'DEMO',
+            confirmed: true,
+          ),
+      },
+    );
+    final text = pdfPageText(report).single;
+    expect(text, contains('EIXO DIANTEIRO'));
+    expect(text, contains('EIXO TRASEIRO'));
+    expect(text, contains('LEGENDA E LIMITAÇÕES'));
+    expect(RegExp(r'\+170\.999°').allMatches(text), hasLength(34));
+  });
 }
