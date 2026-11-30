@@ -74,8 +74,10 @@ class _TestBackupPageState extends State<TestBackupPage> {
         RestoreRequest(path, '${support.path}/alignment_center'));
       if (mounted) setState(() => status = '$count ficheiros importados. Consulte as fotografias e PDFs guardados.');
     } catch (error) {
-      if (mounted) setState(() => status = error is FormatException ? error.message :
-        'Não foi possível concluir o restauro. Os documentos existentes não foram substituídos.');
+      if (mounted) {
+        setState(() => status = error is FormatException ? error.message :
+          'Não foi possível concluir o restauro. Os documentos existentes não foram substituídos.');
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
