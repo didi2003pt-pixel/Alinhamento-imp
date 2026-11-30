@@ -1,7 +1,7 @@
 name: Android - APK de teste
 on:
   push:
-    branches: [main, etapa-02-captura, etapa-03a-ocr, etapa-03c-tabela-corghi, etapa-03d-revisao, etapa-03e-rascunhos, etapa-04c-fluxo-teste, etapa-05a-arquivo, etapa-05c-partilha, etapa-03f-sinais-ocr, etapa-05d-veiculo, etapa-03g-colunas-ocr, etapa-03i-qualidade-eixos, etapa-06b-restauro, etapa-07a-release]
+    branches: [main, etapa-02-captura, etapa-03a-ocr, etapa-03c-tabela-corghi, etapa-03d-revisao, etapa-03e-rascunhos, etapa-04c-fluxo-teste, etapa-05a-arquivo, etapa-05c-partilha, etapa-03f-sinais-ocr, etapa-05d-veiculo, etapa-03g-colunas-ocr, etapa-03i-qualidade-eixos, etapa-06b-restauro, etapa-07a-release, integracao-piloto-ocr-relatorios]
     paths:
       - 'app/**'
       - 'scripts/bootstrap.sh'
@@ -62,9 +62,19 @@ jobs:
           done
           exit 1
       - name: Preparar ficheiro
+        id: package
+        shell: bash
         run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version: //p' .build/alignment_center/pubspec.yaml)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\+[0-9]+$ ]]; then
+            echo "Versão inesperada no pubspec.yaml." >&2
+            exit 1
+          fi
+          package="MULTIPNEUS-v${version/+/-build.}"
+          echo "artifact=$package-android" >> "$GITHUB_OUTPUT"
           mkdir -p dist
-          cp .build/alignment_center/build/app/outputs/flutter-apk/app-debug.apk dist/MULTIPNEUS-v0.3.0-alpha.15-debug.apk
+          cp .build/alignment_center/build/app/outputs/flutter-apk/app-debug.apk "dist/$package-debug.apk"
       - name: Registar evidências da compilação
         shell: bash
         run: |
@@ -82,7 +92,7 @@ jobs:
           (cd dist && sha256sum --check SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: MULTIPNEUS-v0.3.0-alpha.15-android
+          name: ${{ steps.package.outputs.artifact }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
