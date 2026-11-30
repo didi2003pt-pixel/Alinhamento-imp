@@ -6,7 +6,7 @@ Aplicação móvel instalável para transformar fotografias de ecrãs de alinham
 - Android e iOS, com interface nativa Flutter, não PWA nem site.
 - Máquina CORGHI totalmente isolada: sem Internet, rede, instalação ou alteração de software/calibração.
 - Captura pela câmara ou importação da galeria; OCR local, sem serviço externo obrigatório.
-- Revisão das medições antes da emissão: distinguir referência, tolerâncias, medições iniciais e finais; preservar sinais, unidades e precisão; não inventar dados. Um ecrã «Resumo dos dados do banco» não comprova medições reais.
+- Fluxo principal obrigatório: fotografar → leitura automática local → gerar PDF, sem confirmação campo a campo nem edição obrigatória. Correções manuais opcionais, preservadas e identificadas. Assinalar valores incertos ou não lidos; não inventar sinais, algarismos ou unidades. Distinguir referências, tolerâncias e medições reais. Um ecrã «Resumo dos dados do banco» não comprova medições reais. PDFs de teste não são documentos de clientes.
 - PDF A4 com identidade MULTIPNEUS, identificação do veículo, data, número de relatório, valores disponíveis, tolerâncias e estado quando verificável. Dados ausentes explicitamente identificados.
 - Histórico pesquisável por matrícula, data e veículo; abrir, partilhar e reimprimir PDFs; conservar fotografia original.
 - Persistência local em SQLite e ficheiros privados da aplicação. Cópia de segurança e restauro explícitos antes de utilização em produção; controlar acesso e espaço ocupado, sem eliminar relatórios automaticamente.
@@ -19,7 +19,7 @@ Flutter/Dart (Android/iOS), SQLite para metadados, diretório privado da aplica�
 
 ## Entregas incrementais
 - [x] 00 — Especificação e limites do projeto.
-- [ ] 01 — Base Flutter, identidade visual, navegação Início / Novo relatório / Histórico / Definições e primeiro APK de teste.
+- [x] 01 — Base Flutter, identidade visual, navegação Início / Novo relatório / Histórico / Definições e primeiro APK de teste.
 - [ ] 02 — Câmara, galeria, qualidade da captura e armazenamento local.
 - [ ] 03 — OCR e parser CORGHI com testes de sinais, unidades, campos ausentes e tipos de ecrã; requer fotografias reais anonimizadas dos resultados.
 - [ ] 04 — Revisão técnica e PDF A4 profissional com dados confirmados.
@@ -35,3 +35,14 @@ Android: APK de teste através de GitHub Actions/artefactos; APK de produção a
 ## Estado
 
 O piloto Android tem captura/importação, OCR local para o resumo do banco CORGHI, geração e arquivo automáticos de PDFs de referências, pesquisa, partilha, impressão e exportação/restauro experimental. A ficha de referências é um documento de teste. A emissão para clientes depende da validação de ecrãs reais de medições e da proteção e recuperação dos dados. Consulta o [roteiro](docs/ROTEIRO-PILOTO.md) e o [protocolo de aceitação](docs/ACEITACAO-PILOTO.md).
+
+## Prioridade operacional — eixo dianteiro (27/11/2026)
+
+O utilizador confirmou que o trabalho diário da oficina se concentra no eixo dianteiro. A prioridade de desenvolvimento e validação do OCR é, portanto, o eixo dianteiro, mantendo o traseiro completo e com o mesmo rigor técnico.
+
+- P0: convergência total, semi-convergência esquerda/direita e cambagem esquerda/direita; validar também ângulo de avanço esquerdo/direito e tolerâncias associadas.
+- P1: restantes parâmetros dianteiros presentes no ecrã (inclinação King Pin, ângulo incluso, diferença de esterçamento, esterçamento máximo interno/externo e desalinhamento), distinguindo os campos realmente vazios.
+- P2: eixo traseiro completo, sem suprimir campos nem relaxar critérios de exatidão.
+
+Critério de aceitação dianteiro: comparar automaticamente extração e PDF com a transcrição independente das fotografias de teste, por célula, incluindo sinal, casas, unidade, eixo, lado e coluna. Alvo: 100% de correspondência nos campos dianteiros preenchidos e legíveis do conjunto de validação, zero valores inventados e zero trocas de posição. Reportar os campos não lidos e os conflitos separadamente; ausência de aviso não prova exatidão. O conjunto deve abranger fotografias e valores diferentes, incluindo sinais negativos e valores assimétricos. Não confundir referências do banco com resultados medidos. A geração do PDF experimental não exige correção manual; os critérios acima são condições de validação para utilização profissional, não um formulário obrigatório na oficina.
+
