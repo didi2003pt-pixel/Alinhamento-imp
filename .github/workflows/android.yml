@@ -1,7 +1,7 @@
 name: Android - APK de teste
 on:
   push:
-    branches: [main, etapa-02-captura, etapa-03a-ocr, etapa-03c-tabela-corghi, etapa-03d-revisao, etapa-03e-rascunhos, etapa-04c-fluxo-teste, etapa-05a-arquivo, etapa-05c-partilha, etapa-03f-sinais-ocr, etapa-05d-veiculo, etapa-03g-colunas-ocr, etapa-03i-qualidade-eixos, etapa-06b-restauro]
+    branches: [main, etapa-02-captura, etapa-03a-ocr, etapa-03c-tabela-corghi, etapa-03d-revisao, etapa-03e-rascunhos, etapa-04c-fluxo-teste, etapa-05a-arquivo, etapa-05c-partilha, etapa-03f-sinais-ocr, etapa-05d-veiculo, etapa-03g-colunas-ocr, etapa-03i-qualidade-eixos, etapa-06b-restauro, etapa-07a-release]
     paths:
       - 'app/**'
       - 'scripts/bootstrap.sh'
@@ -65,9 +65,24 @@ jobs:
         run: |
           mkdir -p dist
           cp .build/alignment_center/build/app/outputs/flutter-apk/app-debug.apk dist/MULTIPNEUS-v0.3.0-alpha.15-debug.apk
+      - name: Registar evidências da compilação
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .build/alignment_center/pubspec.lock dist/pubspec.lock
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Run: $GITHUB_RUN_ID"
+            echo "Attempt: $GITHUB_RUN_ATTEMPT"
+            echo "Tipo: debug - exclusivamente para testes"
+            flutter --version
+            java -version 2>&1
+          } > dist/BUILD-INFO.txt
+          (cd dist && sha256sum ./*.apk BUILD-INFO.txt pubspec.lock > SHA256SUMS.txt)
+          (cd dist && sha256sum --check SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: MULTIPNEUS-v0.3.0-alpha.15-android
-          path: dist/MULTIPNEUS-v0.3.0-alpha.15-debug.apk
+          path: dist/
           if-no-files-found: error
           retention-days: 30
