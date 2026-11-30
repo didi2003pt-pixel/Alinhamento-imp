@@ -12,12 +12,11 @@ class ReferencePdf {
   static const muted = PdfColor.fromInt(0xFF626A76);
   static const light = PdfColor.fromInt(0xFFF4F5F7);
 
-  static String cell(ReferenceRow row, int column, Map<String, String?> reviewed) {
-    if (!ReferenceDraftStore.columns(row).contains(column)) return 'N/A';
+  static String _cell(ReferenceRow row, int column, Map<String, String?> reviewed) {
     final key = ReferenceDraftStore.key(row, column);
     if (reviewed.containsKey(key)) return reviewed[key] ?? 'Ausente';
     final candidate = row.cells[column];
-    if (candidate.candidates.isEmpty) return 'Não lido';
+    if (candidate.candidates.isEmpty) return '-';
     if (candidate.conflict) return 'Conflito *';
     if (candidate.needsFormatReview) return 'Formato *';
     if (candidate.hasOppositeToleranceSign(column)) {
@@ -32,7 +31,10 @@ class ReferencePdf {
         final key = ReferenceDraftStore.key(row, column);
         if (reviewed.containsKey(key)) return reviewed[key] != null;
         final candidate = row.cells[column];
-        return candidate.candidates.isNotEmpty && !candidate.conflict;
+        return candidate.candidates.isNotEmpty &&
+            !candidate.conflict &&
+            !candidate.needsFormatReview &&
+            !candidate.hasOppositeToleranceSign(column);
       }));
 
   static Future<Uint8List> preview({
@@ -102,41 +104,60 @@ class ReferencePdf {
           pw.Container(color: ink, padding: const pw.EdgeInsets.all(7),
             child: pw.Text('EIXO ${axle.toUpperCase()}',
               style: pw.TextStyle(font: bold, fontSize: 11, color: PdfColors.white))),
-          pw.Table(
-            columnWidths: const {
-              0: pw.FlexColumnWidth(2.6),
-              1: pw.FlexColumnWidth(),
-              2: pw.FlexColumnWidth(),
-              3: pw.FlexColumnWidth(),
-              4: pw.FlexColumnWidth(),
-              5: pw.FlexColumnWidth(),
-            },
-            border: const pw.TableBorder(horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: .5)),
-            children: [
-              pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: light),
-                children: [
-                  for (final label in ['Parâmetro', 'Global', 'ESQ.', 'DIR.', 'Tol. -', 'Tol. +'])
-                    _text(label, bold, true),
-                ]),
-              for (final row in rows.where((r) => r.axle == axle))
-                pw.TableRow(children: [
-                  _text(row.label, regular, false),
-                  for (var c = 0; c < 5; c++) _text(cell(row, c, reviewed), regular, true),
-                ]),
-            ],
-          ),
+          _table(rows.where((row) => row.axle == axle), reviewed, regular, bold),
           pw.SizedBox(height: 12),
         ],
         pw.Container(
           color: light, padding: const pw.EdgeInsets.all(10),
-          child: pw.Text('*: leitura duvidosa ou divergente. Formato/Sinal: leitura incompatível, consulte a fotografia. Não lido: sem candidato. Ausente: assinalado manualmente. N/A: não aplicável. '
-            'Os números automáticos são candidatos OCR, não valores certificados. A notação é preservada sem conversão. Esta ficha não contém medições de um veículo, não calcula tolerâncias e não certifica um alinhamento.',
+          child: pw.Text('O traço indica um campo vazio na origem ou sem leitura. '
+            'Ausente indica ausência assinalada manualmente. '
+            'O asterisco assinala uma dúvida de leitura. Consulte a fotografia em caso de conflito, formato ou sinal incompatível. '
+            'Os valores automáticos preservam a notação lida. Esta ficha contém referências do banco e destina-se a testes.',
             style: const pw.TextStyle(fontSize: 9, color: muted)),
         ),
       ],
     ));
     return doc.save();
   }
+
+  static pw.Widget _table(Iterable<ReferenceRow> rows,
+      Map<String, String?> reviewed, pw.Font regular, pw.Font bold) =>
+    pw.Table(
+      columnWidths: const {
+        0: pw.FlexColumnWidth(2.6),
+        1: pw.FlexColumnWidth(3.2),
+        2: pw.FlexColumnWidth(),
+        3: pw.FlexColumnWidth(),
+      },
+      border: const pw.TableBorder(
+        horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: .5),
+      ),
+      children: [
+        pw.TableRow(
+          repeat: true,
+          decoration: const pw.BoxDecoration(color: light),
+          children: [
+            _text('Parâmetro', bold, false),
+            _text('Referência nominal', bold, true),
+            _text('Tol. -', bold, true),
+            _text('Tol. +', bold, true),
+          ],
+        ),
+        for (final row in rows)
+          pw.TableRow(children: [
+            _text(row.label, regular, false),
+            if (row.global)
+              _text(_cell(row, 0, reviewed), regular, true)
+            else
+              pw.Row(children: [
+                pw.Expanded(child: _text('ESQ. ${_cell(row, 1, reviewed)}', regular, true)),
+                pw.Expanded(child: _text('DIR. ${_cell(row, 2, reviewed)}', regular, true)),
+              ]),
+            _text(_cell(row, 3, reviewed), regular, true),
+            _text(_cell(row, 4, reviewed), regular, true),
+          ]),
+      ],
+    );
 
   static pw.Widget _text(String value, pw.Font font, bool center) => pw.Padding(
     padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 6),

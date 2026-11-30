@@ -3,6 +3,8 @@ import 'package:alignment_center/domain/measurement.dart';
 import 'package:alignment_center/report/report_pdf.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/pdf_content.dart';
+
 Measurement sample(Axle axle, Position position, Parameter parameter, Phase phase, String? raw) =>
     Measurement(key: MeasurementKey(axle, position, parameter, phase),
       captureId: 'DEMO', evidence: EvidenceKind.measurement,
@@ -36,12 +38,55 @@ void main() {
       }
     }
     final bytes = await ReportPdf.preview(review: review, reportId: 'DEMO-001',
-      date: DateTime(2026, 11, 27), vehicleReference: 'DEMO', limits: limits);
+      date: DateTime(2026, 11, 27, 9, 5), vehicleReference: 'DEMO', limits: limits);
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
-    expect(bytes.length, greaterThan(1000));
+    final text = pdfPageText(bytes).join(' ');
+    expect(text, contains('PRÉ-VISUALIZAÇÃO / NÃO ENTREGAR AO CLIENTE'));
+    expect(text, contains('27/11/2026 09:05'));
+    expect(text, contains('Antes Depois'));
+    expect(text, contains('Convergência GLOBAL -0.50° +0.10° -0.20° / +0.20° Dentro'));
+    expect(text, contains('Ângulo de avanço DIR. - +6.20° - -'));
+    expect(text, isNot(contains('N/D')));
     final folder = Directory('build/report-preview');
     await folder.create(recursive: true);
     await File('${folder.path}/MULTIPNEUS-DEMO.pdf').writeAsBytes(bytes);
+  });
+
+  test('final-only preview omits the initial phase and shows only verified limits', () async {
+    final rear = sample(Axle.rear, Position.total, Parameter.thrustAngle,
+      Phase.finalMeasurement, '+00.00°');
+    final diagnosis = sample(Axle.front, Position.left, Parameter.kingPin,
+      Phase.finalMeasurement, '-03.20°');
+    final toe = sample(Axle.front, Position.total, Parameter.toe,
+      Phase.finalMeasurement, '+0.41°');
+    final missing = sample(Axle.front, Position.total, Parameter.toe, Phase.initial, null);
+    final review = ReportReview(
+      vehicle: 'Veículo fictício', registration: 'DEMO', identityConfirmed: true,
+      rows: [rear, diagnosis, toe, missing],
+    );
+    final bounds = {
+      for (final row in [rear, toe])
+        row.key: VerifiedLimits(
+          minimum: Angle.parse('-0.18°', AngleFormat.decimalDegrees)!,
+          maximum: Angle.parse('+0.26°', AngleFormat.decimalDegrees)!,
+          key: row.key,
+          vehicleReference: row == toe ? 'DEMO' : 'OUTRA-REFERÊNCIA',
+          confirmed: true,
+        ),
+    };
+    final bytes = await ReportPdf.preview(
+      review: review, reportId: 'DEMO-002', date: DateTime(2026, 11, 27, 16, 5),
+      vehicleReference: 'DEMO', limits: bounds,
+    );
+    final text = pdfPageText(bytes).single;
+    expect(text, contains('Medições finais disponíveis.'));
+    expect(text, isNot(contains('Antes')));
+    expect(text, contains('Convergência GLOBAL +0.41° -0.18° / +0.26° Fora'));
+    expect(text, contains('Inclinação King Pin ESQ. -03.20° - -'));
+    final rearText = text.split('EIXO TRASEIRO').last;
+    expect(rearText, contains('Ângulo de impulso GLOBAL +00.00°'));
+    expect(rearText, isNot(contains('Estado final')));
+    expect(rearText, isNot(contains('-0.18°')));
   });
 
   test('unconfirmed and empty report is rejected', () async {

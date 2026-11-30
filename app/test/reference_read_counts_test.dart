@@ -2,7 +2,9 @@ import 'package:alignment_center/corghi_reference.dart';
 import 'package:alignment_center/reference_read_counts.dart';
 import 'package:alignment_center/reference_pdf.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'corghi_sample_regression_test.dart' as fixture;
+import 'support/pdf_content.dart';
 
 void main() {
   test('counts each axle separately without counting non-applicable cells', () {
@@ -21,7 +23,7 @@ void main() {
     expect(priority.clear, 15);
   });
 
-  test('counts opposite tolerance signs as warnings consistently with PDF', () {
+  test('counts opposite tolerance signs as warnings consistently with PDF', () async {
     const row = ReferenceRow('Dianteiro', 'Cambagem', false, [
       ReferenceCell([]), ReferenceCell(['+00.00°']), ReferenceCell(['-01.75°']),
       ReferenceCell(['+01.00°']), ReferenceCell(['-01.00°']),
@@ -30,8 +32,10 @@ void main() {
     expect(counts.clear, 2);
     expect(counts.uncertain, 2);
     expect(counts.missing, 0);
-    expect(ReferencePdf.cell(row, 3, {}), 'Sinal *');
-    expect(ReferencePdf.cell(row, 4, {}), 'Sinal *');
+    final pdf = await ReferencePdf.preview(
+      rows: [row], reviewed: {}, date: DateTime(2026, 11, 27));
+    expect(pdfPageText(pdf).single,
+      contains('Cambagem ESQ. +00.00° DIR. -01.75° Sinal * Sinal *'));
     expect(const ReferenceCell(['+00.00°']).hasOppositeToleranceSign(3), isFalse);
   });
 }

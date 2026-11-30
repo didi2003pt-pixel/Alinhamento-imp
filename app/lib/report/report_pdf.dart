@@ -33,8 +33,11 @@ class ReportPdf {
     final regular = pw.Font.helvetica();
     final bold = pw.Font.helveticaBold();
     final rows = {for (final row in review.rows) row.key: row};
-    final dateText = '${date.day.toString().padLeft(2, '0')}/'
-        '${date.month.toString().padLeft(2, '0')}/${date.year}';
+    String twoDigits(int value) => value.toString().padLeft(2, '0');
+    final dateText = '${twoDigits(date.day)}/${twoDigits(date.month)}/${date.year}'
+        '  ${twoDigits(date.hour)}:${twoDigits(date.minute)}';
+    final hasInitial = review.rows.any((row) =>
+        row.key.phase == Phase.initial && row.isConfirmedMeasurement);
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.fromLTRB(32, 30, 32, 30),
@@ -89,7 +92,9 @@ class ReportPdf {
         pw.Text('Relatório de alinhamento de direção',
           style: pw.TextStyle(font: bold, fontSize: 22, color: _ink)),
         pw.SizedBox(height: 5),
-        pw.Text('Comparação das medições disponíveis antes e depois da intervenção.',
+        pw.Text(hasInitial
+            ? 'Medições antes e depois da intervenção, quando disponíveis.'
+            : 'Medições finais disponíveis.',
           style: const pw.TextStyle(fontSize: 10, color: _muted)),
         pw.SizedBox(height: 15),
         pw.Container(
@@ -119,7 +124,7 @@ class ReportPdf {
             padding: const pw.EdgeInsets.fromLTRB(8, 6, 8, 6),
             color: _ink,
             child: pw.Row(children: [
-              pw.Text(axle == Axle.front ? '01  EIXO DIANTEIRO' : '02  EIXO TRASEIRO',
+              pw.Text(axle == Axle.front ? 'EIXO DIANTEIRO' : 'EIXO TRASEIRO',
                 style: pw.TextStyle(font: bold, fontSize: 11, color: PdfColors.white)),
             ]),
           ),
@@ -132,7 +137,7 @@ class ReportPdf {
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
             pw.Text('LEGENDA E LIMITAÇÕES', style: pw.TextStyle(font: bold, fontSize: 9, color: _ink)),
             pw.SizedBox(height: 4),
-            pw.Text('Dentro / Fora: apenas quando existem limites absolutos confirmados para o veículo e o parâmetro. N/D: não disponível ou não avaliado.',
+            pw.Text('Dentro e Fora aplicam-se quando existem limites absolutos confirmados para o veículo e o parâmetro. O traço indica informação indisponível.',
               style: const pw.TextStyle(fontSize: 9, color: _muted)),
             pw.SizedBox(height: 4),
             pw.Text('Documento experimental. Parâmetros não apresentados não foram avaliados. Não certifica a segurança ou a qualidade do alinhamento.',
@@ -164,7 +169,10 @@ class ReportPdf {
 
   static String _display(Measurement? row) {
     final raw = row?.raw;
-    if (raw == null) return 'N/D';
+    return raw == null ? '-' : _notation(raw);
+  }
+
+  static String _notation(String raw) {
     // Built-in PDF fonts support Latin-1. Normalize only equivalent glyphs
     // for presentation; the original OCR/measurement string stays unchanged.
     return raw.trim().replaceAll('−', '-').replaceAll('′', "'");
@@ -173,66 +181,100 @@ class ReportPdf {
   static pw.Widget _cell(String text, {pw.Font? font, PdfColor color = _ink,
     pw.TextAlign align = pw.TextAlign.left}) =>
       pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: pw.Text(text, textAlign: align,
           style: pw.TextStyle(font: font, fontSize: 9, color: color)),
       );
 
   static pw.Widget _table(Axle axle, Map<MeasurementKey, Measurement> rows,
       Map<MeasurementKey, VerifiedLimits> limits, String reference, pw.Font bold) {
-    final tableRows = <pw.TableRow>[
-      pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: _light), children: [
-        _cell('Parâmetro', font: bold),
-        _cell('Posição', font: bold),
-        _cell('Antes', font: bold, align: pw.TextAlign.center),
-        _cell('Depois', font: bold, align: pw.TextAlign.center),
-        _cell('Estado final', font: bold, align: pw.TextAlign.center),
-      ]),
-    ];
+    final lines = <({
+      Parameter parameter,
+      Position position,
+      Measurement? before,
+      Measurement? after,
+      VerifiedLimits? bounds,
+      ToleranceStatus status,
+    })>[];
     for (final parameter in Parameter.values) {
       for (final position in Position.values) {
         final beforeKey = MeasurementKey(axle, position, parameter, Phase.initial);
         final afterKey = MeasurementKey(axle, position, parameter, Phase.finalMeasurement);
         final before = rows[beforeKey];
         final after = rows[afterKey];
-        if (before == null && after == null) continue;
+        if (before?.raw == null && after == null) continue;
+        final bounds = limits[afterKey];
         final status = after == null
             ? ToleranceStatus.unavailable
-            : limits[afterKey]?.evaluate(after, reference) ?? ToleranceStatus.unavailable;
-        final color = switch (status) {
-          ToleranceStatus.within => _green,
-          ToleranceStatus.outside => _red,
-          ToleranceStatus.unavailable => _muted,
-        };
-        tableRows.add(pw.TableRow(children: [
-          _cell(_parameter(parameter)),
-          _cell(_position(position), color: _muted),
-          _cell(_display(before), align: pw.TextAlign.center),
-          _cell(_display(after), font: bold, align: pw.TextAlign.center),
-          _cell(switch (status) {
-            ToleranceStatus.within => 'Dentro',
-            ToleranceStatus.outside => 'Fora',
-            ToleranceStatus.unavailable => 'N/D',
-          }, font: bold, color: color, align: pw.TextAlign.center),
-        ]));
+            : bounds?.evaluate(after, reference) ?? ToleranceStatus.unavailable;
+        lines.add((
+          parameter: parameter,
+          position: position,
+          before: before,
+          after: after,
+          bounds: status == ToleranceStatus.unavailable ? null : bounds,
+          status: status,
+        ));
       }
     }
-    if (tableRows.length == 1) {
+    if (lines.isEmpty) {
       return pw.Padding(padding: const pw.EdgeInsets.all(8),
         child: pw.Text('Sem medições disponíveis neste eixo.',
           style: const pw.TextStyle(fontSize: 10, color: _muted)));
     }
+    final hasInitial = lines.any((line) => line.before?.raw != null);
+    final hasFinal = lines.any((line) => line.after != null);
+    final hasLimits = lines.any((line) => line.bounds != null);
+    const center = pw.TextAlign.center;
+    final widths = <double>[
+      2.2, 1,
+      if (hasInitial) 1.15,
+      if (hasFinal) 1.15,
+      if (hasLimits) ...[1.65, 1.1],
+    ];
     return pw.Table(
-      columnWidths: const {
-        0: pw.FlexColumnWidth(2.2),
-        1: pw.FlexColumnWidth(1),
-        2: pw.FlexColumnWidth(1.15),
-        3: pw.FlexColumnWidth(1.15),
-        4: pw.FlexColumnWidth(1.2),
+      columnWidths: {
+        for (var index = 0; index < widths.length; index++)
+          index: pw.FlexColumnWidth(widths[index]),
       },
       border: const pw.TableBorder(horizontalInside: pw.BorderSide(color: _line, width: 0.5)),
-      children: tableRows,
+      children: [
+        pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: _light), children: [
+          _cell('Parâmetro', font: bold),
+          _cell('Posição', font: bold),
+          if (hasInitial) _cell('Antes', font: bold, align: center),
+          if (hasFinal) _cell('Depois', font: bold, align: center),
+          if (hasLimits) ...[
+            _cell('Limites (mín. / máx.)', font: bold, align: center),
+            _cell('Estado final', font: bold, align: center),
+          ],
+        ]),
+        for (final line in lines)
+          pw.TableRow(children: [
+            _cell(_parameter(line.parameter)),
+            _cell(_position(line.position), color: _muted),
+            if (hasInitial) _cell(_display(line.before), align: center),
+            if (hasFinal) _cell(_display(line.after), font: bold, align: center),
+            if (hasLimits) ...[
+              _cell(_displayLimits(line.bounds), align: center),
+              _statusCell(line.status, bold),
+            ],
+          ]),
+      ],
     );
+  }
+
+  static String _displayLimits(VerifiedLimits? bounds) => bounds == null
+      ? '-'
+      : '${_notation(bounds.minimum.raw)} / ${_notation(bounds.maximum.raw)}';
+
+  static pw.Widget _statusCell(ToleranceStatus status, pw.Font bold) {
+    final (label, color) = switch (status) {
+      ToleranceStatus.within => ('Dentro', _green),
+      ToleranceStatus.outside => ('Fora', _red),
+      ToleranceStatus.unavailable => ('-', _muted),
+    };
+    return _cell(label, font: bold, color: color, align: pw.TextAlign.center);
   }
 
   static const _vehicleSvg = '''
