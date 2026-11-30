@@ -1,0 +1,9 @@
+# Motor de relatório de medições — integração experimental
+
+Base: Alpha 15 com compilação Android 46509163906 aprovada; teste de recuperação integral 46509598767 aprovado. O APK disponível permanece intacto. Este ramo incorpora o domínio e o gerador PDF anteriormente testados em etapa-04-pdf e repete os testes no conjunto integrado.
+
+O modelo distingue medições inicial/final e referências, eixo, lado, parâmetro e unidade. Não converte automaticamente notação ambígua, nem transforma ausências em zero. A avaliação de limites requer origem de medição confirmada, referência de veículo e limites absolutos correspondentes. A propriedade confirmed é uma marca de evidência validada, não uma decisão sobre a interface futura ou obrigação de editar campos manualmente.
+
+O motor é apenas de pré-visualização, sem emissão de relatórios de cliente. O seu critério mínimo de entrada não é uma certificação de completude nem de precisão. Ainda não está ligado ao OCR, às páginas de utilização nem à biblioteca. Não cobre todos os parâmetros/unidades da CORGHI. A integração futura depende de identificar os ecrãs reais de medições antes/depois, a unidade e a semântica das tolerâncias. São necessários exemplos anonimizados diferentes da tabela Resumo dos dados do banco. Não introduzir dados reais no repositório público.
+
+O próximo teste de utilizador mantém-se na Alpha 15: instalar sem desinstalar, confirmar funcionamento offline, geração automática, exportação/restauro dos arquivos de teste e pesquisa. A assinatura definitiva, proteção de arquivo de clientes e validação técnica de medições reais continuam pendentes.
