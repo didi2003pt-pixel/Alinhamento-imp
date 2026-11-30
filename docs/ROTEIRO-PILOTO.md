@@ -15,7 +15,7 @@ A [auditoria](AUDITORIA-PILOTO.md) documenta as versões, a amostra de referênc
 
 ## Experiências OCR
 
-Comparar a mesma entrada em todos os braços, incluindo um conjunto reservado com valores assimétricos, negativos, positivos e zeros. Usar o ML Kit local como controlo. Comparar uma mudança de cada vez: recorte/alinhamento geométrico, contraste, segmentação por linha/célula ou reconhecimento numérico especializado. Medir ganhos e perdas nos dois eixos, tempo de leitura, memória e taxa de rejeição segura. Adotar outra biblioteca apenas com vantagem observada e viabilidade offline em Android e iOS. Preservar a fotografia original.
+Comparar a mesma entrada em todos os braços, incluindo um conjunto reservado com valores assimétricos, negativos, positivos e zeros. Usar o ML Kit local como controlo. Isolar cada alteração à geometria, ao contraste, à segmentação ou ao reconhecimento numérico. Medir ganhos e perdas nos dois eixos, tempo de leitura, memória e taxa de rejeição segura. Adotar outra biblioteca apenas com vantagem observada e viabilidade offline em Android e iOS. Preservar a fotografia original.
 
 ## Dependências externas para distribuição
 

@@ -243,7 +243,7 @@ class _CapturePageState extends State<CapturePage> {
               errorBuilder: (context, error, stack) => const Text('Não foi possível apresentar esta imagem. Tente outra fotografia.')),
           ),
           const SizedBox(height: 8),
-          const Text('Confirme os sinais, os números e a legibilidade. Guarde a fotografia para testar a leitura.'),
+          const Text('Verifique se o ecrã está enquadrado e legível. A leitura começa quando guardar.'),
           FilledButton(onPressed: busy ? null : _save, child: const Text('Guardar e interpretar')),
           TextButton(onPressed: busy ? null : () => setState(() { preview = null; }), child: const Text('Descartar fotografia')),
         ],
@@ -272,7 +272,7 @@ class _CapturePageState extends State<CapturePage> {
         const SizedBox(height: 12),
         OutlinedButton(onPressed: busy ? null : widget.onBack, child: const Text('Voltar ao início')),
         const SizedBox(height: 12),
-        const Text('Versão experimental: toque numa fotografia guardada para testar a leitura local. Não emite PDFs. Não utilizar dados reais de clientes.'),
+        const Text('Toque numa fotografia guardada para repetir a leitura. Use capturas de teste sem dados de clientes.'),
       ],
     );
   }
