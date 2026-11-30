@@ -1,13 +1,18 @@
 import 'dart:math' as math;
 
+enum OcrPass { original, blue, blueCrop, originalCrop }
+
 /// Coordinates of an OCR line or element, in the same oriented image.
 class OcrBox {
-  const OcrBox(this.text, this.x, this.y, this.width, this.height);
+  const OcrBox(this.text, this.x, this.y, this.width, this.height,
+      {this.pass, this.joinedFrom});
   final String text;
   final double x;
   final double y;
   final double width;
   final double height;
+  final OcrPass? pass;
+  final OcrBox? joinedFrom;
 }
 
 /// Rejoin visible punctuation split into separate OCR elements of one line.
@@ -51,7 +56,7 @@ List<OcrBox> joinNumericPunctuation(List<OcrBox> elements) {
     final left = first.x - first.width / 2;
     final right = last.x + last.width / 2;
     result.add(OcrBox(value, (left + right) / 2, number.y,
-      right - left, number.height));
+      right - left, number.height, pass: number.pass, joinedFrom: number));
   }
   return result;
 }
@@ -65,9 +70,19 @@ String _normal(String text) => text.toLowerCase()
     .replaceAll('ç', 'c')
     .replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 
+/// OCR evidence kept with the candidate, including its scope in the image.
+class ReferenceReading {
+  const ReferenceReading(this.value, {this.pass, this.box, this.crop});
+  final String value;
+  final OcrPass? pass;
+  final OcrBox? box;
+  final FrontReadTarget? crop;
+}
+
 class ReferenceCell {
-  const ReferenceCell(this.candidates);
+  const ReferenceCell(this.candidates, {this.readings = const []});
   final List<String> candidates;
+  final List<ReferenceReading> readings;
   static String _magnitude(String value) {
     final parts = value.replaceAll(RegExp(r'[+\-°]'), '').replaceAll(',', '.').split('.');
     return '${int.tryParse(parts.first) ?? parts.first}.${parts.last}';
@@ -241,7 +256,8 @@ List<FrontReadTarget> alternateFrontTargets(
 
 /// Never discard an independent reading, even if a crop appears clearer.
 List<ReferenceRow> mergeFrontReadings(
-    List<ReferenceRow> rows, Map<FrontReadTarget, String> readings) {
+    List<ReferenceRow> rows, Map<FrontReadTarget, String> readings,
+    {OcrPass? pass}) {
   return List.unmodifiable(rows.map((row) {
     if (row.axle != 'Dianteiro') return row;
     final cells = [...row.cells];
@@ -253,9 +269,14 @@ List<ReferenceRow> mergeFrontReadings(
           (row.global ? (target.column == 1 || target.column == 2) : target.column == 0)) {
         continue;
       }
-      cells[target.column] = ReferenceCell(List.unmodifiable({
-        ...cells[target.column].candidates, candidate,
-      }));
+      final previous = cells[target.column];
+      cells[target.column] = ReferenceCell(
+        List.unmodifiable({...previous.candidates, candidate}),
+        readings: List.unmodifiable([
+          ...previous.readings,
+          ReferenceReading(candidate, pass: pass, crop: target),
+        ]),
+      );
     }
     return ReferenceRow(row.axle, row.label, row.global, List.unmodifiable(cells));
   }));
@@ -375,56 +396,84 @@ List<ReferenceRow> parseCorghiReference(
       result.addAll(specs.map((s) => ReferenceRow(section, s.label, s.global, empty)));
       continue;
     }
+    final rowSlope = slope;
+    final columnCenters = centers;
     for (final spec in specs) {
       final label = labels[spec];
       if (label == null) {
         result.add(ReferenceRow(section, spec.label, spec.global, empty));
         continue;
       }
+      final rowY = label.y - rowSlope * label.x;
+      final nearbyRows = [
+        for (final other in labels.values)
+          if (!identical(other, label)) other.y - rowSlope * other.x,
+      ];
+      final nearestRow = nearbyRows.map((y) => (y - rowY).abs()).reduce(math.min);
+      final rowPitch = math.min(pitch, nearestRow);
+      final yTolerance = math.min(pitch * .43, nearestRow * .49);
       final values = <ReferenceCell>[];
+      final columns = [if (spec.global) 0 else ...[1, 2], 3, 4];
       for (var c = 0; c < centers.length; c++) {
-        if ((spec.global && (c == 1 || c == 2)) || (!spec.global && c == 0)) {
+        if (!columns.contains(c)) {
           values.add(const ReferenceCell([]));
           continue;
         }
         final expectedX = centers[c];
-        final xTolerance = c == 1 || c == 2
+        final maxXTolerance = c == 1 || c == 2
             ? math.min(gap * .23, (centers[2] - centers[1]) * .44)
             : gap * .30;
-        final candidates = <String>{};
+        final nearestColumn = columns.where((other) => other != c)
+            .map((other) => (columnCenters[other] - expectedX).abs())
+            .reduce(math.min);
+        final xTolerance = math.min(maxXTolerance, nearestColumn * .49);
+        final readings = <ReferenceReading>[];
         for (final word in numberWords) {
           if (!inSection(word)) continue;
-          final expectedY = label.y + slope * (word.x - label.x);
+          final projectedY = word.y - rowSlope * word.x;
+          if ((projectedY - rowY).abs() >= yTolerance) continue;
+          final spansAnotherRow = nearbyRows.any((y) =>
+              (y - projectedY).abs() <= word.height / 2);
+          if (spansAnotherRow) continue;
           if (!spec.global && (c == 1 || c == 2) &&
-              (word.y - expectedY).abs() < pitch * .43) {
+              (word.x - columnCenters[3]).abs() > word.width / 2 &&
+              (word.x - columnCenters[4]).abs() > word.width / 2) {
             final pair = splitReferencePair(word, centers[1], centers[2]);
             if (pair != null) {
-              candidates.add(pair[c - 1]);
+              readings.add(ReferenceReading(pair[c - 1], pass: word.pass, box: word));
               continue;
             }
           }
+          // A single numeric box must not cover an adjacent applicable column.
+          final spansAnotherColumn = columns.any((other) => other != c &&
+              (word.x - columnCenters[other]).abs() <= word.width / 2);
+          if (spansAnotherColumn) continue;
           final numeric = _numeric(word.text);
           if (numeric == null) continue;
-          if ((word.x - expectedX).abs() <= xTolerance &&
-              (word.y - expectedY).abs() < pitch * .43) {
-            candidates.add(numeric);
+          if ((word.x - expectedX).abs() <= xTolerance) {
+            readings.add(ReferenceReading(numeric, pass: word.pass, box: word));
           }
         }
-        final cell = ReferenceCell(List.unmodifiable(candidates));
+        // A joined token supersedes only the exact element it completed in
+        // this cell. Independently read tokens still take part in comparison.
+        final completed = readings.map((reading) => reading.box?.joinedFrom)
+            .whereType<OcrBox>().toSet();
+        final cell = ReferenceCell(
+          List.unmodifiable({
+            for (final reading in readings)
+              if (!completed.contains(reading.box)) reading.value,
+          }),
+          readings: List.unmodifiable(readings),
+        );
         values.add(cell);
         if (section == 'Dianteiro' && frontTargets != null &&
             frontPriorityLabels.contains(spec.label) &&
-            (cell.candidates.isEmpty || cell.conflict || cell.needsSignReview ||
-              cell.needsFormatReview || cell.needsUnitReview ||
-              (c == 3 && cell.display.startsWith('+')) ||
-              (c == 4 && cell.display.startsWith('-')))) {
+            (cell.candidates.isEmpty || cell.needsReview(c))) {
           // Limit the crop to this row and column; do not extend into neighbours.
-          final nearest = ys.where((y) => y != label.y)
-              .map((y) => (y - label.y).abs()).reduce(math.min);
-          final rowPitch = math.min(pitch, nearest);
-          final halfWidth = c == 1 || c == 2
+          final maxHalfWidth = c == 1 || c == 2
               ? math.min(gap * .29, (centers[2] - centers[1]) * .44)
               : gap * .35;
+          final halfWidth = math.min(maxHalfWidth, nearestColumn * .49);
           if (rowPitch >= 8 && halfWidth >= 8) {
             frontTargets.add(FrontReadTarget(spec.label, c, expectedX,
               label.y + slope * (expectedX - label.x), halfWidth * 2, rowPitch * .84));

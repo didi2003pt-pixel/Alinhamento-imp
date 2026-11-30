@@ -47,8 +47,8 @@ class OcrResult {
 }
 
 class OnDeviceOcr {
-  static OcrBox _box(String text, Rect r) =>
-      OcrBox(text, r.center.dx, r.center.dy, r.width, r.height);
+  static OcrBox _box(String text, Rect r, [OcrPass? pass]) =>
+      OcrBox(text, r.center.dx, r.center.dy, r.width, r.height, pass: pass);
   static List<OcrBox> _lines(RecognizedText value) => [
     for (final b in value.blocks)
       for (final line in b.lines) _box(line.text, line.boundingBox),
@@ -59,15 +59,59 @@ class OnDeviceOcr {
         for (final word in line.elements) _box(word.text, word.boundingBox),
   ];
 
-  static List<OcrBox> _joinedNumbers(RecognizedText value) => [
-    for (final b in value.blocks)
-      for (final line in b.lines)
-        ...joinNumericPunctuation([
-          for (final word in line.elements) _box(word.text, word.boundingBox),
-        ]),
-  ];
+  static List<OcrBox> _numbers(RecognizedText value, OcrPass pass) {
+    final elements = <OcrBox>[];
+    final lines = <OcrBox>[];
+    final joined = <OcrBox>[];
+    for (final block in value.blocks) {
+      for (final line in block.lines) {
+        final words = [
+          for (final word in line.elements) _box(word.text, word.boundingBox, pass),
+        ];
+        elements.addAll(words);
+        lines.add(_box(line.text, line.boundingBox, pass));
+        joined.addAll(joinNumericPunctuation(words));
+      }
+    }
+    return [...elements, ...lines, ...joined];
+  }
+
+  static String _passSummary(Iterable<ReferenceRow> rows, String axle) {
+    const labels = {
+      OcrPass.original: 'original',
+      OcrPass.blue: 'azul',
+      OcrPass.blueCrop: 'recorte azul',
+      OcrPass.originalCrop: 'recorte original',
+    };
+    final counts = <OcrPass, int>{};
+    final conflictPasses = <OcrPass>{};
+    for (final row in rows.where((row) => row.axle == axle)) {
+      for (final cell in row.cells) {
+        final values = <OcrPass, Set<String>>{};
+        for (final reading in cell.readings) {
+          final pass = reading.pass;
+          if (pass != null && cell.candidates.contains(reading.value)) {
+            values.putIfAbsent(pass, () => {}).add(reading.value);
+          }
+        }
+        for (final entry in values.entries) {
+          counts.update(entry.key, (count) => count + entry.value.length,
+            ifAbsent: () => entry.value.length);
+        }
+        if (cell.conflict) conflictPasses.addAll(values.keys);
+      }
+    }
+    final countsText = labels.entries
+        .map((entry) => '${entry.value} ${counts[entry.key] ?? 0}').join(', ');
+    final conflictText = labels.entries
+        .where((entry) => conflictPasses.contains(entry.key))
+        .map((entry) => entry.value).join(', ');
+    return 'Candidatos por passe (por célula): $countsText. '
+        'Passes presentes nos conflitos: ${conflictText.isEmpty ? 'nenhum' : conflictText}.';
+  }
 
   Future<OcrResult> read(File image) async {
+    final timer = Stopwatch()..start();
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     Directory? temp;
     try {
@@ -86,14 +130,12 @@ class OnDeviceOcr {
       final kind = classifyScreen(result.text);
       if (kind != ScreenKind.reference) return OcrResult(result.text);
       final words = _words(result);
-      final numbers = [...words, ..._lines(result), ..._joinedNumbers(result)];
+      final numbers = _numbers(result, OcrPass.original);
       var enhanced = false;
       if (blue != null) {
         try {
           final second = await recognizer.processImage(InputImage.fromFilePath(blue));
-          numbers.addAll(_words(second));
-          numbers.addAll(_lines(second));
-          numbers.addAll(_joinedNumbers(second));
+          numbers.addAll(_numbers(second, OcrPass.blue));
           enhanced = true;
         } catch (_) {
           // Original pass remains usable; do not claim a successful second pass.
@@ -122,7 +164,7 @@ class OnDeviceOcr {
               // Failure of one crop does not discard the original reading.
             }
           }
-          rows = mergeFrontReadings(rows, recovered);
+          rows = mergeFrontReadings(rows, recovered, pass: OcrPass.blueCrop);
           diagnostics['Dianteiro'] = '${diagnostics['Dianteiro'] ?? ''} '
               'Segunda leitura: $attempted células isoladas; '
               '${recovered.length} candidatos adicionais, não confirmados.';
@@ -152,7 +194,7 @@ class OnDeviceOcr {
                 // A failed crop must not affect other values.
               }
             }
-            rows = mergeFrontReadings(rows, recovered);
+            rows = mergeFrontReadings(rows, recovered, pass: OcrPass.originalCrop);
             diagnostics['Dianteiro'] = '${diagnostics['Dianteiro'] ?? ''} '
                 'Contraste original: $attempted células; '
                 '${recovered.length} candidatos adicionais, não confirmados.';
@@ -161,10 +203,12 @@ class OnDeviceOcr {
           }
         }
       }
+      final duration = timer.elapsedMilliseconds;
       for (final axle in ['Dianteiro', 'Traseiro']) {
         final consistency = checkReferenceToe(rows, axle);
         diagnostics[axle] = '${diagnostics[axle] ?? ''} '
-            '${toeConsistencyMessage(consistency)}';
+            '${toeConsistencyMessage(consistency)} ${_passSummary(rows, axle)}'
+            '${axle == 'Dianteiro' ? ' Leitura total: $duration ms.' : ''}';
       }
       return OcrResult(result.text, referenceRows: rows,
         bluePass: enhanced, diagnostics: Map.unmodifiable(diagnostics));
