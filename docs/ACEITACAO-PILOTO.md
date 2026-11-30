@@ -25,3 +25,22 @@ Estado: experimental. Nenhum APK debug é uma versão de produção. Aprovação
 
 ## Evidências
 Registar data, versão, commit, aparelho, cenário e resultado observado. Guardar fotografias e documentos de clientes fora do GitHub. Separar teste automatizado, teste em telefone e aprovação operacional. Nenhuma melhoria nova entra na versão candidata sem evidência; conservar a última versão funcional.
+## Repetir a comparação Alpha 14, Alpha 15 e integração
+
+1. Descarregar os ZIPs de CI aprovados. Identificar cada APK pelo commit, nome de versão e SHA-256. Para a Alpha 15 e a integração, extrair e executar `sha256sum --check SHA256SUMS.txt` no diretório extraído. O APK da Alpha 14 é anterior ao manifesto de integridade.
+2. Utilizar um telefone ou perfil Android dedicado e verificá-lo com `adb devices`. Instalar com `adb install -r ficheiro-debug.apk` se a assinatura for compatível. Para o percurso comparativo, começar pela Alpha 14, subir para Alpha 15 e depois para a integração. Se a atualização for recusada por assinatura, usar outro perfil/aparelho limpo para esse ensaio e registar a diferença no ambiente. Preservar a instalação e os dados da oficina. Usar só matrículas fictícias e cópias de teste verificadas.
+3. Guardar a fotografia original numa pasta privada do telefone e registar o hash de uma cópia local. Usar o mesmo ficheiro pela galeria, sem o reenviar ou recodificar. Com o mesmo telefone, versão do sistema, orientação e condições offline, repetir três leituras por APK. Registar latência mediana e máxima, configuração de unidade quando conhecida, resultado e diagnóstico disponível. Testar a câmara separadamente com pelo menos três novas capturas anonimizadas, registando reflexo, distância ou inclinação.
+4. Gerar e arquivar o PDF em cada iteração sem editar. Comparar por eixo, parâmetro, posição e tipo (nominal ou tolerância) com transcrição visual independente. Assinalar cada célula da fonte como preenchida legível, vazia, não aplicável ou ilegível. Contar o zero explícito como preenchido. Conservar sinal, separador e anotação de unidade. Registar conflitos e os candidatos por passagem quando estiverem disponíveis no diagnóstico local. Guardar a grelha, os PDFs e os diagnósticos fora do Git.
+5. Abrir novamente o PDF no histórico, verificar página A4, impressão a preto e branco, identidade opcional, aviso de teste e distinção entre conflito e falta de leitura. Exportar ZIP v2 da compilação anterior e restaurar num perfil de teste. Comparar bytes dos PDFs e fotografias e confirmar data, identidade, rascunho e arquivo pré-existente. Este procedimento não autoriza gravar dados reais.
+
+| Métrica | Cálculo por APK, separado por eixo e conjunto prioritário |
+| --- | --- |
+| Reconhecimento correto | Valores numericamente corretos na célula de origem / células preenchidas e legíveis. Registar a fidelidade de notação e unidade à parte. |
+| Sinal correto | Sinais explícitos reproduzidos na célula de origem / células legíveis com sinal explícito. Um sinal em falta conta como falha mesmo que o módulo coincida. |
+| Associação | Candidatos associados à célula de origem / candidatos com origem visual identificável. Contar trocas de posição separadamente. |
+| Erro ou omissão | Contagens de valores incorretos, células preenchidas sem leitura, conflitos tipográficos e conflitos com divergência real. Uma célula vazia sem leitura é esperada. |
+| Valor inventado | Candidatos apresentados como valor sem suporte na célula da fonte, incluindo valor atribuído a célula vazia. Alvo zero. |
+| Desempenho e PDF | Mediana e máximo de leitura, tempo até abrir o PDF e PDFs arquivados / tentativas elegíveis. Registar memória quando o aparelho disponibilizar medição. |
+| Integridade | Ficheiros recuperados com SHA-256 igual / ficheiros esperados, consistência de metadados e contagem de documentos pré-existentes preservados. |
+
+A aprovação do conjunto exige 100% de correspondência nos campos dianteiros preenchidos e legíveis, zero valores inventados e zero trocas de posição, com cobertura traseira comparada à base. As três repetições da mesma fotografia medem repetibilidade. A avaliação de generalização usa capturas independentes e fotos de ecrãs reais de medição.

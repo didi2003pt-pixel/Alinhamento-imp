@@ -33,4 +33,5 @@ Cada etapa: alteração pequena, testes, artefacto quando aplicável, validaçã
 Android: APK de teste através de GitHub Actions/artefactos; APK de produção assinado com chave preservada para futuras atualizações. iOS: build macOS/Xcode, assinatura e canal Apple autorizado (TestFlight para testes, distribuição definitiva a definir). Não é possível instalar um IPA arbitrário como um APK. TestFlight tem validade limitada por build.
 
 ## Estado
-A especificação inicial não é ainda uma aplicação compilada. Não existem medições reais confirmadas, OCR implementado ou APK nesta etapa. O logótipo e os contactos oficiais serão fornecidos mais tarde.
+
+O piloto Android tem captura/importação, OCR local para o resumo do banco CORGHI, geração e arquivo automáticos de PDFs de referências, pesquisa, partilha, impressão e exportação/restauro experimental. A ficha de referências é um documento de teste. A emissão para clientes depende da validação de ecrãs reais de medições e da proteção e recuperação dos dados. Consulta o [roteiro](docs/ROTEIRO-PILOTO.md) e o [protocolo de aceitação](docs/ACEITACAO-PILOTO.md).
