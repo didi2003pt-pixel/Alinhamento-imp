@@ -73,6 +73,18 @@ Falhas restantes no emulador:
 - Traseiro, cambagem, tol. −: `01.00°`, sinal perdido (assinalado).
 - Dianteiro, esterçamento máx. interno, tol. −: `-00.00°` onde a fotografia mostra `+00.00°`. O valor é zero, mas é a **primeira prova de um `+` lido como `-`**, o mecanismo que fundamenta a regra assimétrica do sinal. Os zeros estão isentos de revisão de sinal, por isso a notação errada aparece sem aviso. Fica como decisão pendente: assinalar zeros com um único `-` lido, ou aceitar a notação, já que o valor é idêntico.
 
+### Campos que ainda não coincidem integralmente (decisão de 01/12/2026)
+
+Critério aprovado: um zero é numericamente igual qualquer que seja o sinal, mas a leitura original é preservada e a fidelidade do sinal conta à parte. A equivalência nunca se aplica a valores diferentes de zero.
+
+| Campo | Fotografia | Emulador | Valor numérico | Sinal | Unidade | Aviso |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dianteiro · Esterçamento máx. interno · Tol. − | `+00.00°` | `-00.00°` | correto (zero) | oposto | correta | não (zero isento) |
+| Traseiro · Convergência total · Tol. + | `+00.32°` | `00.32°` | magnitude correta | omitido | correta | sim |
+| Traseiro · Cambagem · Tol. − | `-01.00°` | `01.00°` | magnitude correta | omitido | correta | sim |
+
+Zero erros numéricos e zero sinais opostos em valores diferentes de zero. Três falhas de fidelidade de sinal: uma num zero, sem aviso, e duas omissões assinaladas. Na reprodução do registo do telemóvel, o primeiro campo está correto (`+00.00°`); as duas omissões traseiras repetem-se e a tol. − do ângulo de impulso fica por ler, porque o telemóvel nunca fez recortes traseiros. Nenhuma alteração ao OCR antes da validação física da Pilot 3.
+
 O emulador corre a app em modo debug (JIT) com CPU x86 emulada. Os tempos medidos (≈137 s no total) **não** representam o telemóvel.
 
 
