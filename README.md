@@ -36,7 +36,7 @@ Android: APK de teste através de GitHub Actions/artefactos; APK de produção a
 
 O piloto Android tem captura/importação, OCR local para o resumo do banco CORGHI, geração e arquivo automáticos de PDFs de referências, pesquisa, partilha, impressão e exportação/restauro experimental. A ficha de referências é um documento de teste. A emissão para clientes depende da validação de ecrãs reais de medições e da proteção e recuperação dos dados. Consulta o [roteiro](docs/ROTEIRO-PILOTO.md) e o [protocolo de aceitação](docs/ACEITACAO-PILOTO.md).
 
-Etapa atual: [09A — evidência física e registo de leituras OCR](docs/ETAPA-09A-EVIDENCIA-OCR.md). Regras permanentes para desenvolvimento assistido: [CLAUDE.md](CLAUDE.md).
+Etapas recentes: [09A — evidência física e registo de leituras OCR](docs/ETAPA-09A-EVIDENCIA-OCR.md), [09B — reprodução do OCR real, geometria validada e assinatura de teste](docs/ETAPA-09B-GEOMETRIA-REPRODUCAO.md). Regras permanentes para desenvolvimento assistido: [CLAUDE.md](CLAUDE.md).
 
 ## Prioridade operacional — eixo dianteiro (27/11/2026)
 

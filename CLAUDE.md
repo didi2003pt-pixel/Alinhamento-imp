@@ -23,7 +23,7 @@ Aplicação móvel Flutter (Android e iOS, nunca PWA ou web) para a oficina MULT
 ```
 app/                 Fonte da aplicação (lib/, test/, pubspec.yaml, analysis_options.yaml)
 scripts/bootstrap.sh Gera o projeto Flutter completo em .build/alignment_center
-.github/workflows/   android.yml: análise, testes, APK debug com SHA-256 (push em claude/**)
+.github/workflows/   android.yml: análise, testes, APK release de teste assinado, SHA-256 (push em claude/**)
 docs/                Registo por etapa, auditoria, roteiro, protocolo de aceitação
 ```
 
@@ -46,11 +46,13 @@ Referência de ferramentas: Flutter 3.32.8 stable, Dart 3.8.1, Java 17. A compil
 
 ```
 capture.dart ─► OnDeviceOcr.read (ocr.dart)
-  prepareOcrImages (ocr_preprocess.dart): orientação EXIF, redução a ≤2400 px, imagem azul de ganho fixo
+  prepareOcrImages (ocr_preprocess.dart): orientação EXIF, redução a ≤2400 px, imagem azul de ganho fixo,
+    píxeis nativos em RGB bruto para a fase de células (sem segunda descodificação JPEG)
   ML Kit: passagem original + passagem azul ─► OcrPage (ocr_trace.dart, independente do motor)
   interpretReferencePages (ocr_trace.dart)  ← função pura, igual no telemóvel e em replay
     parseCorghiReference (corghi_reference.dart): rótulos + cabeçalhos ─► 15 linhas × 5 colunas
-    CellEvidence.measure: tinta azul por célula, a partir da foto original numa só descodificação
+    applyScreenUnit: unidade do ecrã, antes da seleção e de novo no fim
+    CellEvidence.measure: tinta e reflexo por célula, a partir dos píxeis nativos
     selectRereadTargets: dianteiro prioritário → restante dianteiro → traseiro; ignora vazias comprovadas
     releitura 1: recorte nativo com contraste adaptativo (OcrPass.blueCrop)
     releitura 2: recorte nativo a cores para células ainda duvidosas (OcrPass.originalCrop)
@@ -62,22 +64,39 @@ O motor de relatórios de medições (`domain/measurement.dart`, `report/report_
 
 ## Regras de evidência do OCR (`ReferenceCell`)
 
-- Cada célula guarda **todos** os candidatos e a sua proveniência (`readings`: passagem, caixa, recorte). Nenhuma passagem apaga outra.
+- Cada célula guarda **todos** os candidatos e a sua proveniência (`readings`: passagem, caixa, recorte e o token bruto `raw` quando a normalização o alterou). Nenhuma passagem apaga outra.
 - Magnitudes diferentes ou sinais explícitos opostos dão `Conflito`. Nunca se escolhe arbitrariamente.
-- Um sinal perdido não contradiz um sinal lido. Só deixa de haver aviso quando **duas passagens independentes** leem o mesmo sinal explícito.
-- O `°` lido como terceira casa decimal `9`/`0` é uma variante tipográfica **apenas** se outra leitura tiver exatamente os mesmos dígitos. Nunca é aceite sozinho e nunca acrescenta unidade.
-- Tinta (`ink`): cobertura de texto azul medida na fotografia. Com `< 3 %` a célula está vazia na origem (traço no PDF). Um valor numa célula sem tinta é dúvida de posição. Com tinta e sem leitura, a célula é «Não lido». A tinta nunca cria valores. Colunas estimadas a partir do outro eixo não são evidência física: nesse eixo não se mede tinta nem se relê.
-- Relações matemáticas (por exemplo a coerência da convergência) servem só de diagnóstico. Nunca preenchem valores.
-- Valores de teste nunca entram como constantes no código de produção.
+- **Tokens** (`normaliseNumericToken`): as confusões de glifo registadas são classificadas e nunca adivinhadas. Um `•`, `*` ou `·` na posição do sinal deixa o valor sem sinal. Um `o`, `O`, `º` ou `•` depois de exatamente duas casas é um glifo semelhante ao grau: é removido e não é convertido em `°`. Letras dentro dos dígitos (`-O0.50`) são rejeitadas.
+- **Sinal**: um sinal perdido não contradiz um sinal lido. Um `+` explícito vale por si, porque o traço vertical foi visto. Um `-` ao lado de uma leitura sem sinal precisa de **duas passagens distintas**, porque um `+` que perca o traço vertical lê-se `-` e o inverso não acontece. As passagens sobre a mesma foto são evidência **correlacionada**, não independente: a segunda passagem só exclui um artefacto de uma passagem.
+- O `°` lido como terceira casa `9`/`0` é variante tipográfica **apenas** se uma leitura de duas casas com os mesmos dígitos vier de **outra passagem**. Nunca é aceite sozinho.
+- **Visualização**: é montada a partir de componentes lidos na própria célula (sinal explícito, dígitos concordantes, `°`). A única exceção é a **unidade do ecrã**: `°` estabelecido quando ≥ 6 células (e metade das lidas) mostram `°` explícito e não aparece outra unidade (mm, minutos, polegadas) no texto reconhecido. Só se estabelece o glifo: a notação decimal ou sexagesimal não é decidida e os dígitos nunca são convertidos. A proveniência fica em `unitFromScreen`.
+- **Tinta** (`InkEvidence`): texto se ≥ 5 %; vazio comprovado se < 0,5 % e reflexo (píxeis quase brancos) ≤ 35 %; caso contrário, indeterminado. Na foto de referência, as 42 células preenchidas têm 25,5–51 % e as 10 vazias 0,00 %. Os limiares ficam por confirmar com mais fotografias. Um valor numa célula sem tinta é dúvida de posição. A tinta nunca cria valores. No PDF, o traço aparece **só** para vazio comprovado; tudo o resto sem leitura é «Não lido».
+- **Geometria**: colunas detetadas pelos cabeçalhos, ou estimadas a partir do outro eixo e **validadas coluna a coluna** pelo cabeçalho próprio ou por tokens numéricos de duas linhas reconhecidas. Uma coluna sem evidência própria serve para colocar leituras, mas nunca é medida nem relida.
+- **Releitura** (≤ 20 + 10 recortes): primeiro as não lidas e as duvidosas, por prioridade (dianteiro prioritário → restante dianteiro → traseiro); depois as de notação incompleta (sem sinal ou `°` lido).
+- Relações matemáticas (por exemplo a coerência da convergência) servem só de diagnóstico e nunca preenchem valores. Os valores de teste nunca entram como constantes no código de produção.
 
 ## Ciclo de validação
 
-1. No telemóvel: Leitura de fotografia → «Diagnóstico técnico» → **Exportar diagnóstico da leitura** (JSON com o texto reconhecido, caixas, confiança, recortes, tinta e tempos, sem a fotografia).
-2. O JSON entra como fixture em `app/test/fixtures/` (não contém imagem) com a transcrição independente da fotografia.
+1. No telemóvel: Leitura de fotografia → «Diagnóstico técnico» → **Exportar diagnóstico da leitura** (JSON com o texto reconhecido, caixas e confiança por símbolo, recortes, tinta, reflexo e tempos, sem a fotografia).
+2. O JSON, a fotografia e a transcrição independente entram como caso no repositório privado de validação, **nunca no público**.
 3. `replayTrace` reproduz a leitura sem ML Kit. `test/support/reference_scoring.dart` mede valores corretos, sinais errados, conflitos, não lidos, inventados e **erros silenciosos** (valor errado sem aviso, a falha crítica).
-4. Uma alteração ao parser só entra se não piorar nenhuma métrica do conjunto e mantiver zero inventados e zero erros silenciosos.
+4. Uma alteração ao parser só entra se não piorar nenhuma métrica nem nenhuma célula do conjunto, e se mantiver zero inventados e zero erros silenciosos.
 
 Testes com caixas OCR simuladas verificam a lógica e **não** provam precisão em fotografias reais.
+
+## Validação com dados reais (privada)
+
+- **Nunca** pôr fotografias, diagnósticos ou transcrições de leituras reais no repositório público. Isto inclui logs e artefactos do GitHub Actions.
+- Os dados ficam no repositório **privado** `didi2003pt-pixel/alinhamento-imp-validacao`, em `casos/<nome>/{photo.jpg, trace.json, truth.json}`. O workflow «Validação OCR» desse repositório tem dois jobs: reprodução dos registos (rápida) e ML Kit num emulador Android.
+- `app/test/real_trace_regression_test.dart` lê `MULTIPNEUS_VALIDATION_DIR` e é ignorado sem a variável. A linha de base por célula é o `result` gravado no registo do telemóvel. Falha se uma célula exata e sem aviso piorar, se uma das 15 prioritárias não coincidir com a transcrição, se surgir um erro silencioso ou um valor inventado, ou se alguma métrica piorar. Com `photo.jpg` (mesmo SHA-256), a tinta é medida de novo na foto (modo híbrido).
+- Separar sempre: (a) melhoria demonstrada pela reprodução do registo; (b) melhoria que exige ML Kit novo (emulador ou telemóvel); (c) validação física no telemóvel.
+- Localmente: `MULTIPNEUS_VALIDATION_DIR=/caminho/casos flutter test test/real_trace_regression_test.dart`.
+
+## Assinatura Android
+
+- O CI compila **release** (AOT). Os builds debug correm Dart em JIT e inflacionam os tempos do processamento de imagem.
+- Assinatura de **teste** estável: a chave privada EC P-256 é derivada no CI (HKDF-SHA256) do segredo `MULTIPNEUS_TEST_SIGNING_SEED`. Só o certificado público está em `scripts/android-test-signing-cert.pem` (SHA-256 `7A:C8:BA:E7:…:38:64:B6`), e o build recusa uma chave que não lhe corresponda. Sem o segredo, cada run usa uma chave temporária.
+- A assinatura de **produção** é separada, criada e guardada pela MULTIPNEUS, e nunca derivada desta semente nem guardada no repositório.
 
 ## Critérios de aceitação
 
