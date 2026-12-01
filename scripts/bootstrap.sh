@@ -27,5 +27,37 @@ p.write_bytes(plistlib.dumps(data))
 p = root / 'ios/Runner.xcodeproj/project.pbxproj'
 s = p.read_text()
 p.write_text(re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 15.5;', s))
+# Stable TEST signing, active only when CI provides a keystore derived from
+# the MULTIPNEUS_TEST_SIGNING_SEED secret (scripts/test_signing.py). Without
+# it, local and fork builds keep the default debug key. Production signing
+# is separate and never configured here.
+p = root / 'android/app/build.gradle.kts'
+p.write_text(p.read_text() + '''
+val multipneusTestKeystore: String? = System.getenv("MULTIPNEUS_TEST_KEYSTORE")
+if (multipneusTestKeystore != null) {
+    android {
+        signingConfigs {
+            create("multipneusTest") {
+                storeFile = file(multipneusTestKeystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("MULTIPNEUS_TEST_KEYSTORE_PASSWORD")
+                keyAlias = "multipneus-teste"
+                keyPassword = System.getenv("MULTIPNEUS_TEST_KEYSTORE_PASSWORD")
+            }
+        }
+        buildTypes {
+            getByName("debug") { signingConfig = signingConfigs.getByName("multipneusTest") }
+            getByName("release") { signingConfig = signingConfigs.getByName("multipneusTest") }
+        }
+    }
+}
+''')
+# R8 in release builds: ML Kit references optional script recognisers that
+# are not bundled (only Latin is used).
+(root / 'android/app/proguard-rules.pro').write_text('''-dontwarn com.google.mlkit.vision.text.chinese.**
+-dontwarn com.google.mlkit.vision.text.devanagari.**
+-dontwarn com.google.mlkit.vision.text.japanese.**
+-dontwarn com.google.mlkit.vision.text.korean.**
+''')
 PY
 echo "Projeto Flutter preparado em $target"

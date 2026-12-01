@@ -6,6 +6,8 @@ on:
       - 'app/**'
       - 'scripts/bootstrap.sh'
       - 'scripts/ci-gradle.init.gradle'
+      - 'scripts/test_signing.py'
+      - 'scripts/android-test-signing-cert.pem'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 permissions:
@@ -14,6 +16,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      HAS_TEST_SEED: ${{ secrets.MULTIPNEUS_TEST_SIGNING_SEED != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -26,12 +30,42 @@ jobs:
           channel: stable
           cache: true
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Configurar espelho Maven para CI
         run: |
           mkdir -p "$HOME/.gradle/init.d"
           cp scripts/ci-gradle.init.gradle "$HOME/.gradle/init.d/multipneus-central.gradle"
       - name: Preparar projeto
         run: bash scripts/bootstrap.sh
+      - name: Preparar assinatura de teste
+        env:
+          MULTIPNEUS_TEST_SIGNING_SEED: ${{ secrets.MULTIPNEUS_TEST_SIGNING_SEED }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+          echo "::add-mask::$password"
+          keystore="$RUNNER_TEMP/multipneus-teste.p12"
+          if [[ "$HAS_TEST_SEED" == true ]]; then
+            # Stable test identity derived from the secret; checked against
+            # scripts/android-test-signing-cert.pem.
+            python3 -m pip install --quiet cryptography==44.0.0
+            MULTIPNEUS_TEST_KEYSTORE_PASSWORD="$password" python3 scripts/test_signing.py keystore "$keystore"
+            echo "SIGNING_KIND=estavel" >> "$GITHUB_ENV"
+          else
+            # No secret: a throwaway key for this run only, like the former
+            # debug key. Updates over other builds will be refused.
+            keytool -genkeypair -alias multipneus-teste -keyalg EC -groupname secp256r1 \
+              -validity 30 -dname "CN=MULTIPNEUS TESTE TEMPORARIO" -storetype pkcs12 \
+              -keystore "$keystore" -storepass "$password" -keypass "$password" >/dev/null
+            echo "SIGNING_KIND=temporaria" >> "$GITHUB_ENV"
+          fi
+          {
+            echo "MULTIPNEUS_TEST_KEYSTORE=$keystore"
+            echo "MULTIPNEUS_TEST_KEYSTORE_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
       - name: Instalar dependências
         working-directory: .build/alignment_center
         run: flutter pub get
@@ -46,9 +80,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Release (AOT) with the stable test key when available: pure-Dart
+          # image processing runs several times faster than in debug (JIT).
+          mode=release
+          echo "APK_MODE=$mode" >> "$GITHUB_ENV"
           for attempt in 1 2 3; do
             log="$(mktemp)"
-            if flutter build apk --debug 2>&1 | tee "$log"; then
+            if flutter build apk "--$mode" 2>&1 | tee "$log"; then
               rm -f "$log"
               exit 0
             fi
@@ -74,7 +112,19 @@ jobs:
           package="MULTIPNEUS-v${version/+/-build.}"
           echo "artifact=$package-android" >> "$GITHUB_OUTPUT"
           mkdir -p dist
-          cp .build/alignment_center/build/app/outputs/flutter-apk/app-debug.apk "dist/$package-debug.apk"
+          suffix="teste-$SIGNING_KIND"
+          cp ".build/alignment_center/build/app/outputs/flutter-apk/app-$APK_MODE.apk" "dist/$package-$suffix.apk"
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$apksigner" verify --print-certs dist/*.apk > dist/SIGNATURE.txt
+          signer="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/SIGNATURE.txt)"
+          echo "SIGNER_SHA256=$signer" >> "$GITHUB_ENV"
+          if [[ "$SIGNING_KIND" == estavel ]]; then
+            expected="$(openssl x509 -in scripts/android-test-signing-cert.pem -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')"
+            if [[ "$signer" != "$expected" ]]; then
+              echo "Assinatura inesperada: $signer" >&2
+              exit 1
+            fi
+          fi
       - name: Registar evidências da compilação
         shell: bash
         run: |
@@ -84,11 +134,16 @@ jobs:
             echo "Commit: $GITHUB_SHA"
             echo "Run: $GITHUB_RUN_ID"
             echo "Attempt: $GITHUB_RUN_ATTEMPT"
-            echo "Tipo: debug - exclusivamente para testes"
+            if [[ "$SIGNING_KIND" == estavel ]]; then
+              echo "Tipo: release assinado com a chave de TESTE estável (não produção)"
+            else
+              echo "Tipo: release com chave TEMPORÁRIA deste run - só para testes, não atualiza outras versões"
+            fi
+            echo "Certificado SHA-256: $SIGNER_SHA256"
             flutter --version
             java -version 2>&1
           } > dist/BUILD-INFO.txt
-          (cd dist && sha256sum ./*.apk BUILD-INFO.txt pubspec.lock > SHA256SUMS.txt)
+          (cd dist && sha256sum ./*.apk BUILD-INFO.txt SIGNATURE.txt pubspec.lock > SHA256SUMS.txt)
           (cd dist && sha256sum --check SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
