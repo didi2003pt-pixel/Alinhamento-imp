@@ -75,31 +75,38 @@ jobs:
       - name: Testes
         working-directory: .build/alignment_center
         run: flutter test
-      - name: Compilar APK de teste
+      - name: Compilar APK de teste e APK de verificação
         working-directory: .build/alignment_center
         shell: bash
         run: |
           set -euo pipefail
-          # Release (AOT) with the stable test key when available: pure-Dart
-          # image processing runs several times faster than in debug (JIT).
-          mode=release
-          echo "APK_MODE=$mode" >> "$GITHUB_ENV"
-          for attempt in 1 2 3; do
-            log="$(mktemp)"
-            if flutter build apk "--$mode" 2>&1 | tee "$log"; then
+          # Release (AOT): pure-Dart image processing runs several times
+          # faster than in debug (JIT).
+          echo "APK_MODE=release" >> "$GITHUB_ENV"
+          build() {
+            for attempt in 1 2 3; do
+              log="$(mktemp)"
+              if flutter build apk --release 2>&1 | tee "$log"; then
+                rm -f "$log"
+                return 0
+              fi
+              if ! grep -Eq '429|Too Many Requests' "$log" || [[ "$attempt" -eq 3 ]]; then
+                rm -f "$log"
+                return 1
+              fi
               rm -f "$log"
-              exit 0
-            fi
-            if ! grep -Eq '429|Too Many Requests' "$log" || [[ "$attempt" -eq 3 ]]; then
-              rm -f "$log"
-              exit 1
-            fi
-            rm -f "$log"
-            echo "Limite de pedidos Maven; nova tentativa com intervalo."
-            sleep "$((attempt * 30))"
-          done
-          exit 1
-      - name: Preparar ficheiro
+              echo "Limite de pedidos Maven; nova tentativa com intervalo."
+              sleep "$((attempt * 30))"
+            done
+            return 1
+          }
+          build
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/app.apk"
+          # Separate package with the same key, to test restoring a backup on
+          # the same phone before the installed app is replaced.
+          MULTIPNEUS_VERIFICATION=1 build
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/verificacao.apk"
+      - name: Preparar ficheiros e verificar assinaturas
         id: package
         shell: bash
         run: |
@@ -112,19 +119,42 @@ jobs:
           package="MULTIPNEUS-v${version/+/-build.}"
           echo "artifact=$package-android" >> "$GITHUB_OUTPUT"
           mkdir -p dist
-          suffix="teste-$SIGNING_KIND"
-          cp ".build/alignment_center/build/app/outputs/flutter-apk/app-$APK_MODE.apk" "dist/$package-$suffix.apk"
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          "$apksigner" verify --print-certs dist/*.apk > dist/SIGNATURE.txt
-          signer="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/SIGNATURE.txt)"
-          echo "SIGNER_SHA256=$signer" >> "$GITHUB_ENV"
-          if [[ "$SIGNING_KIND" == estavel ]]; then
-            expected="$(openssl x509 -in scripts/android-test-signing-cert.pem -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')"
-            if [[ "$signer" != "$expected" ]]; then
-              echo "Assinatura inesperada: $signer" >&2
-              exit 1
-            fi
+          main="dist/$package-teste-$SIGNING_KIND.apk"
+          verification="dist/$package-verificacao-$SIGNING_KIND.apk"
+          cp "$RUNNER_TEMP/app.apk" "$main"
+          cp "$RUNNER_TEMP/verificacao.apk" "$verification"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          expected="$(openssl x509 -in scripts/android-test-signing-cert.pem -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')"
+          : > dist/SIGNATURE.txt
+          for apk in "$main" "$verification"; do
+            {
+              echo "== $(basename "$apk")"
+              echo "Pacote: $("${tools}aapt2" dump packagename "$apk")"
+              "${tools}apksigner" verify --print-certs "$apk"
+            } >> dist/SIGNATURE.txt
+          done
+          signers="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/SIGNATURE.txt | sort -u)"
+          if [[ "$(echo "$signers" | wc -l)" -ne 1 ]]; then
+            echo "Os dois APK têm assinaturas diferentes." >&2
+            exit 1
           fi
+          echo "SIGNER_SHA256=$signers" >> "$GITHUB_ENV"
+          if [[ "$SIGNING_KIND" == estavel && "$signers" != "$expected" ]]; then
+            echo "Assinatura inesperada: $signers" >&2
+            exit 1
+          fi
+          {
+            echo "### Assinatura"
+            if [[ "$SIGNING_KIND" == estavel && "$signers" == "$expected" ]]; then
+              echo "ESTÁVEL de teste: certificado do APK igual ao de scripts/android-test-signing-cert.pem."
+            else
+              echo "TEMPORÁRIA: segredo MULTIPNEUS_TEST_SIGNING_SEED indisponível. Não instalar por cima de outra versão."
+            fi
+            echo ""
+            echo "- Certificado do APK (SHA-256): \`$signers\`"
+            echo "- Certificado estável esperado: \`$expected\`"
+            sed -n 's/^Pacote: /- Pacote: /p' dist/SIGNATURE.txt
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Registar evidências da compilação
         shell: bash
         run: |
@@ -144,6 +174,7 @@ jobs:
             java -version 2>&1
           } > dist/BUILD-INFO.txt
           (cd dist && sha256sum ./*.apk BUILD-INFO.txt SIGNATURE.txt pubspec.lock > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
           (cd dist && sha256sum --check SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:

@@ -4,6 +4,7 @@ import 'package:alignment_center/reference_read_counts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/pdf_content.dart';
+import 'support/reference_scoring.dart';
 
 ReferenceCell cell(List<(OcrPass?, String)> reads, {double? ink}) => ReferenceCell(
   {for (final r in reads) r.$2}.toList(),
@@ -105,6 +106,29 @@ void main() {
       expect(misplaced.inkContradiction, isTrue);
       expect(misplaced.needsReview(0), isTrue);
       expect(const ReferenceCell(['+00.00°'], ink: .3).needsReview(0), isFalse);
+    });
+
+    test('scoring: zero is numerically equal whatever its sign, fidelity apart', () {
+      const rows = [ReferenceRow('Dianteiro', 'Cambagem', false, [
+        ReferenceCell([]), ReferenceCell(['-00.00°']), ReferenceCell(['+01.00°']),
+        ReferenceCell(['01.00°']), ReferenceCell(['00.00°']),
+      ])];
+      final score = scoreReference(rows, const [
+        TruthCell('Dianteiro', 'Cambagem', 1, '+00.00°'),
+        TruthCell('Dianteiro', 'Cambagem', 2, '-01.00°'),
+        TruthCell('Dianteiro', 'Cambagem', 3, '-01.00°'),
+        TruthCell('Dianteiro', 'Cambagem', 4, '+00.00°'),
+      ]);
+      // Zero: numerically right, sign fidelity counted separately.
+      expect(score.numericOnly, 2);
+      expect(score.zeroSignOpposite, 1);
+      expect(score.zeroSignOmitted, 1);
+      // Non-zero: never equivalent; an opposite sign without warning is silent.
+      expect(score.wrongSign, 2);
+      expect(score.signOmitted, 1);
+      expect(score.signOpposite, 1);
+      expect(score.silentErrors, 1);
+      expect(score.signExact, 0);
     });
 
     test('counts and PDF separate empty, unread and misplaced cells', () async {

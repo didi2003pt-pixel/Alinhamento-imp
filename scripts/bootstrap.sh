@@ -17,7 +17,7 @@ import re
 root = Path(sys.argv[1])
 p = root / 'android/app/src/main/AndroidManifest.xml'
 s = p.read_text()
-p.write_text(s.replace('android:label="alignment_center"', 'android:label="MULTIPNEUS"'))
+p.write_text(s.replace('android:label="alignment_center"', 'android:label="${appLabel}"'))
 p = root / 'ios/Runner/Info.plist'
 data = plistlib.loads(p.read_bytes())
 data['CFBundleDisplayName'] = 'MULTIPNEUS'
@@ -33,6 +33,17 @@ p.write_text(re.sub(r'IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;', 'IPHONEOS_DEPLOYME
 # is separate and never configured here.
 p = root / 'android/app/build.gradle.kts'
 p.write_text(p.read_text() + '''
+// MULTIPNEUS_VERIFICATION=1 builds a separate install (other package, same
+// test key, own storage) to test restoring a backup on the same phone
+// before the installed app is replaced. Normal builds are unchanged.
+val multipneusVerification = System.getenv("MULTIPNEUS_VERIFICATION") == "1"
+android {
+    defaultConfig {
+        manifestPlaceholders["appLabel"] =
+            if (multipneusVerification) "MULTIPNEUS Verificação" else "MULTIPNEUS"
+        if (multipneusVerification) applicationIdSuffix = ".verificacao"
+    }
+}
 val multipneusTestKeystore: String? = System.getenv("MULTIPNEUS_TEST_KEYSTORE")
 if (multipneusTestKeystore != null) {
     android {

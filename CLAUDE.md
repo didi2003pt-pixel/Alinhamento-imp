@@ -97,6 +97,7 @@ Testes com caixas OCR simuladas verificam a lógica e **não** provam precisão 
 - O CI compila **release** (AOT). Os builds debug correm Dart em JIT e inflacionam os tempos do processamento de imagem.
 - Assinatura de **teste** estável: a chave privada EC P-256 é derivada no CI (HKDF-SHA256) do segredo `MULTIPNEUS_TEST_SIGNING_SEED`. Só o certificado público está em `scripts/android-test-signing-cert.pem` (SHA-256 `7A:C8:BA:E7:…:38:64:B6`), e o build recusa uma chave que não lhe corresponda. Sem o segredo, cada run usa uma chave temporária.
 - A assinatura de **produção** é separada, criada e guardada pela MULTIPNEUS, e nunca derivada desta semente nem guardada no repositório.
+- Cada build gera também «MULTIPNEUS Verificação» (`…verificacao`, a mesma chave), para testar o restauro no próprio telemóvel antes de substituir a app. O log e o resumo do job mostram o tipo de assinatura e as impressões digitais. Migração: `docs/MIGRACAO-ASSINATURA-TESTE.md`.
 
 ## Critérios de aceitação
 
