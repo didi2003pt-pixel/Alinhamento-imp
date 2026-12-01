@@ -56,13 +56,20 @@ void main() {
     expect(frontCamber.cells[1].readings.any((r) => r.crop != null), isFalse);
   });
 
-  test('crop candidates need an explicit sign and two decimals', () {
-    expect(cropCandidate('00.109'), isNull);
+  test('crop candidates: one normalised token with two decimals', () {
     expect(cropCandidate('+06.20°+06.20°'), isNull);
-    expect(cropCandidate('06.20'), isNull);
     expect(cropCandidate('−01.75°'), '-01.75°');
+    // Unsigned tokens add digit and unit evidence, never a sign.
+    expect(cropCandidate('06.20'), '06.20');
+    // Recorded confusions: + read as a bullet, ° read as a ring letter.
+    expect(cropCandidate('•34.10°'), '34.10°');
+    expect(cropCandidate('-01.00o'), '-01.00');
     // Degree glyph read as a digit is kept for corroboration, never alone.
     expect(cropCandidate('+13.139'), '+13.139');
+    expect(cropCandidate('00.109'), '00.109');
     expect(cropCandidate('+13.138'), isNull);
+    // Letters inside the digits are never turned into digits.
+    expect(cropCandidate('U0.20'), isNull);
+    expect(cropCandidate('-O0.50•'), isNull);
   });
 }

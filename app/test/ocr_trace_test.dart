@@ -50,34 +50,38 @@ void main() {
 
   test('trace survives JSON and replays recorded ink and crops by cell', () async {
     final words = fixture.sampleWords()
-      ..removeWhere((b) => b.y == 431 && b.x == 412)
-      ..add(const OcrBox('06.20°', 412, 431, 55, 14));
+      ..removeWhere((b) => b.y == 431 && b.x == 610)
+      ..add(const OcrBox('01.00°', 610, 431, 55, 14));
     final trace = OcrTrace(app: '$appVersion+$appBuild', createdAt: DateTime.utc(2026, 12, 1),
       original: samplePage(words: words), sourceWidth: 4000, sourceHeight: 3000,
       width: 2400, height: 1800, nativeCrops: true);
     trace.ink['Dianteiro|Ângulo incluso|1'] = 0;
     trace.ink['Dianteiro|Ângulo de avanço|1'] = .31;
     trace.timings['total'] = 1234;
-    const crop = FrontReadTarget('Ângulo de avanço', 1, 412, 431, 60, 16);
+    const crop = FrontReadTarget('Ângulo de avanço', 3, 610, 431, 60, 16);
     trace.crops
-      ..add(const CropRead(OcrPass.blueCrop, crop, '+06.20°'))
-      ..add(const CropRead(OcrPass.originalCrop, crop, '+06.20°'));
+      ..add(const CropRead(OcrPass.blueCrop, crop, '-01.00o'))
+      ..add(const CropRead(OcrPass.originalCrop, crop, '-01.00°'));
+    trace.glare['Dianteiro|Ângulo incluso|1'] = .05;
 
     final decoded = OcrTrace.fromJson(
       (jsonDecode(jsonEncode(trace.toJson())) as Map).cast<String, Object?>());
     expect(decoded.ink['Dianteiro|Ângulo incluso|1'], 0);
+    expect(decoded.glare['Dianteiro|Ângulo incluso|1'], .05);
     expect(decoded.crops, hasLength(2));
     expect(decoded.timings['total'], 1234);
     expect(decoded.original!.lines.first.elements.single.confidence, .9);
 
     final outcome = await replayTrace(decoded);
     final caster = outcome.rows.singleWhere((r) =>
-      r.axle == 'Dianteiro' && r.label == 'Ângulo de avanço').cells[1];
-    // The sign was read by two independent crop passes.
-    expect(caster.display, '+06.20°');
+      r.axle == 'Dianteiro' && r.label == 'Ângulo de avanço').cells[3];
+    // The minus was read by two distinct crop passes; the ring letter is
+    // kept as raw provenance, never turned into a degree symbol.
+    expect(caster.display, '-01.00°');
     expect(caster.needsSignReview, isFalse);
     expect(caster.readings.map((r) => r.pass),
       containsAll([OcrPass.original, OcrPass.blueCrop, OcrPass.originalCrop]));
+    expect(caster.readings.singleWhere((r) => r.pass == OcrPass.blueCrop).raw, '-01.00o');
     final included = outcome.rows.singleWhere((r) =>
       r.axle == 'Dianteiro' && r.label == 'Ângulo incluso').cells[1];
     expect(included.emptyAtSource, isTrue);

@@ -29,7 +29,7 @@ void main() {
         native: photo.path, scale: .6, destination: folder.path,
         targets: const [filled, empty], rows: const [row]));
       expect(result.native, isTrue);
-      expect(result.ink[0], greaterThan(ReferenceCell.inkThreshold));
+      expect(result.ink[0], greaterThan(ReferenceCell.inkTextFrom));
       expect(result.ink[1], 0);
       // Only the cell with visible text is re-read.
       expect(result.blue.keys, [0]);

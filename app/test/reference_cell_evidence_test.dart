@@ -13,20 +13,44 @@ ReferenceCell cell(List<(OcrPass?, String)> reads, {double? ink}) => ReferenceCe
 
 void main() {
   group('sign corroboration', () {
-    test('one pass with the sign and one without stays under review', () {
+    test('an explicit plus certifies itself: its vertical stroke was seen', () {
       final c = cell([(OcrPass.original, '+06.20°'), (OcrPass.blue, '06.20°')]);
-      expect(c.needsSignReview, isTrue);
+      expect(c.needsSignReview, isFalse);
       expect(c.display, '+06.20°');
     });
 
-    test('two independent passes with the same sign confirm it', () {
+    test('a minus next to an unsigned reading needs a second pass', () {
+      final c = cell([(OcrPass.original, '-01.75°'), (OcrPass.blue, '01.75')]);
+      expect(c.needsSignReview, isTrue);
+      expect(c.display, '-01.75°');
+    });
+
+    test('two distinct passes with the same minus confirm it', () {
       final c = cell([
-        (OcrPass.original, '+06.20°'), (OcrPass.blue, '06.20°'),
-        (OcrPass.blueCrop, '+06.20°'),
+        (OcrPass.original, '-01.75°'), (OcrPass.blue, '01.75°'),
+        (OcrPass.blueCrop, '-01.75°'),
       ]);
-      expect(c.signSupport('+'), 2);
+      expect(c.signSupport('-'), 2);
       expect(c.needsSignReview, isFalse);
       expect(c.needsReview(1), isFalse);
+    });
+
+    test('display assembles components read in the cell, never elsewhere', () {
+      final c = cell([(OcrPass.original, '+00.10'), (OcrPass.blueCrop, '00.10°')]);
+      expect(c.display, '+00.10°');
+      expect(c.notationIncomplete, isFalse);
+      final unsigned = cell([(OcrPass.blue, '00.00°')]);
+      expect(unsigned.display, '00.00°');
+      expect(unsigned.notationIncomplete, isTrue);
+      expect(unsigned.needsReview(3), isFalse);
+    });
+
+    test('the degree-as-digit variant needs a different pass to corroborate', () {
+      final same = cell([(OcrPass.original, '+43.109'), (OcrPass.original, '+43.10')]);
+      expect(same.needsFormatReview, isTrue);
+      final other = cell([(OcrPass.originalCrop, '+00.009'), (OcrPass.blueCrop, '00.00°')]);
+      expect(other.needsFormatReview, isFalse);
+      expect(other.display, '+00.00°');
     });
 
     test('the same pass twice is one source, not two', () {
@@ -58,6 +82,22 @@ void main() {
       expect(empty.emptyAtSource, isTrue);
       expect(const ReferenceCell([], ink: .2).emptyAtSource, isFalse);
       expect(const ReferenceCell([]).emptyAtSource, isFalse);
+    });
+
+    test('ambiguous ink or strong reflection is undetermined, never empty', () {
+      expect(const ReferenceCell([], ink: .02).inkEvidence, InkEvidence.undetermined);
+      expect(const ReferenceCell([], ink: 0, glare: .6).inkEvidence,
+        InkEvidence.undetermined);
+      expect(const ReferenceCell([], ink: 0, glare: .6).emptyAtSource, isFalse);
+      expect(const ReferenceCell([], ink: 0, glare: .1).emptyAtSource, isTrue);
+    });
+
+    test('screen unit completes notation only for well-formed agreed values', () {
+      const cell = ReferenceCell(['+00.25'], screenUnit: '°');
+      expect(cell.display, '+00.25°');
+      expect(cell.unitFromScreen, isTrue);
+      expect(cell.needsUnitReview, isFalse);
+      expect(const ReferenceCell(['00.009'], screenUnit: '°').unitFromScreen, isFalse);
     });
 
     test('a value in a cell without visible text is an association doubt', () {

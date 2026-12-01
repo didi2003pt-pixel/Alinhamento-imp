@@ -61,13 +61,40 @@ void main() {
     expect(diagnostics['Traseiro'], contains('estimadas'));
   });
 
-  test('estimated rear columns are never measured for ink or re-read', () {
-    final targets = <FrontReadTarget>[];
+  test('estimated rear columns need their own header or numeric evidence', () {
     final headers = sample.headers.where((b) => b.y < 500).toList();
+    // Numbers of at least two rear rows confirm each estimated column.
+    final targets = <FrontReadTarget>[];
+    final diagnostics = <String, String>{};
     parseCorghiReference(sample.lines, headers, sample.sampleWords(),
-      cellTargets: targets);
+      cellTargets: targets, diagnostics: diagnostics);
     expect(targets.where((t) => t.axle == 'Dianteiro'), hasLength(35));
-    expect(targets.where((t) => t.axle == 'Traseiro'), isEmpty);
+    expect(targets.where((t) => t.axle == 'Traseiro'), hasLength(17));
+    expect(diagnostics['Traseiro'], contains('5/5 confirmadas'));
+    // Without rear tolerance + values that column stays an estimate: it is
+    // still used to place readings but never measured or re-read.
+    final words = sample.sampleWords()..removeWhere((b) => b.y > 600 && b.x == 746);
+    final partial = <FrontReadTarget>[];
+    parseCorghiReference(sample.lines, headers, words, cellTargets: partial);
+    final rear = partial.where((t) => t.axle == 'Traseiro');
+    expect(rear.where((t) => t.column == 4), isEmpty);
+    expect(rear.where((t) => t.column == 3), hasLength(5));
+  });
+
+  test('deformed OCR labels still match one row: accents and stray marks', () {
+    final lines = [
+      for (final b in sample.lines)
+        if (b.text == 'Ângulo de impulso') OcrBox('|Āngulo de impulso', b.x, b.y, b.width, b.height)
+        else if (b.text == 'Dif. ângulo de esterçamento') OcrBox('Dif. ångulo de esterçamento', b.x, b.y, b.width, b.height)
+        else b,
+    ];
+    final targets = <FrontReadTarget>[];
+    final rows = parseCorghiReference(lines, sample.headers, sample.sampleWords(),
+      cellTargets: targets);
+    final impulse = rows.singleWhere((r) => r.axle == 'Traseiro' && r.label == 'Ângulo de impulso');
+    expect(impulse.cells[0].display, '+00.00°');
+    expect(impulse.cells[3].display, '-00.50°');
+    expect(targets.where((t) => t.label == 'Dif. ângulo de esterçamento'), hasLength(3));
   });
 
   test('missing rear labels remain blank despite front geometry', () {

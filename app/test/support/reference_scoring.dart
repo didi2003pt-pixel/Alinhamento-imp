@@ -9,6 +9,36 @@ class TruthCell {
   final String label;
   final int column;
   final String? value;
+  String get key => '$axle|$label|$column';
+}
+
+/// What the application presented for one cell, from live rows or from the
+/// `result` section of an exported device trace.
+class CellOutcome {
+  const CellOutcome(this.display, {required this.review, required this.read,
+      required this.empty});
+  final String display;
+  final bool review;
+  final bool read;
+  final bool empty;
+  bool get conflict => display == 'Conflito';
+
+  factory CellOutcome.of(ReferenceCell cell, int column) => CellOutcome(
+    cell.emptyAtSource ? '' : cell.display,
+    review: cell.needsReview(column), read: cell.candidates.isNotEmpty,
+    empty: cell.emptyAtSource);
+
+  /// Device result of a trace. Traces before 0.3.0-pilot.3 have no
+  /// `evidence`; they used a single 3 % ink threshold.
+  factory CellOutcome.fromTrace(Map<String, Object?> cell) {
+    final candidates = (cell['candidates'] as List?) ?? const [];
+    final ink = (cell['ink'] as num?)?.toDouble();
+    final evidence = cell['evidence'] as String?;
+    final empty = candidates.isEmpty &&
+        (evidence == null ? ink != null && ink < .03 : evidence == 'empty');
+    return CellOutcome(empty ? '' : cell['display'] as String,
+      review: cell['review'] as bool, read: candidates.isNotEmpty, empty: empty);
+  }
 }
 
 /// Acceptance metrics from docs/ACEITACAO-PILOTO.md. Test-only: ground
@@ -29,11 +59,14 @@ class ReferenceScore {
   /// Wrong values shown without any warning: the critical failure.
   int silentErrors = 0;
 
+  /// Filled cells shown exactly and without a warning.
+  int get clean => correct - flaggedCorrect;
+
   final List<String> details = [];
 
   @override
   String toString() => 'preenchidas $filled: corretas $correct '
-      '(com aviso $flaggedCorrect), só numéricas $numericOnly, sinal errado $wrongSign, '
+      '(sem aviso $clean), só numéricas $numericOnly, sinal errado $wrongSign, '
       'valor errado $wrongValue, conflitos $conflicts, não lidas $unread, '
       'erros silenciosos $silentErrors | vazias $empty: inventadas $invented, '
       'vazio comprovado $emptyProven';
@@ -41,59 +74,74 @@ class ReferenceScore {
 
 String _numeric(String v) => v.replaceAll('°', '').replaceAll(',', '.');
 
-ReferenceScore scoreReference(List<ReferenceRow> rows, List<TruthCell> truth,
+bool _zeroValue(String v) =>
+    RegExp(r'^[+-]?[0-9]{1,3}[.,][0-9]{2}°?$').hasMatch(v) && !RegExp('[1-9]').hasMatch(v);
+
+ReferenceScore scoreOutcomes(Map<String, CellOutcome> outcomes, List<TruthCell> truth,
     {bool Function(TruthCell)? include}) {
   final score = ReferenceScore();
   for (final t in truth.where(include ?? (_) => true)) {
-    final row = rows.singleWhere((r) => r.axle == t.axle && r.label == t.label);
-    final cell = row.cells[t.column];
-    final where = '${t.axle}/${t.label}/${t.column}';
+    final cell = outcomes[t.key];
+    if (cell == null) throw StateError('Sem resultado para ${t.key}');
     final expected = t.value;
     if (expected == null) {
       score.empty++;
-      if (cell.candidates.isNotEmpty) {
+      if (cell.read) {
         score.invented++;
-        score.details.add('$where: inventado ${cell.candidates}');
-      } else if (cell.emptyAtSource) {
+        score.details.add('${t.key}: inventado ${cell.display}');
+      } else if (cell.empty) {
         score.emptyProven++;
       }
       continue;
     }
     score.filled++;
-    if (cell.candidates.isEmpty) {
+    if (!cell.read) {
       score.unread++;
-      score.details.add('$where: não lido (esperado $expected)');
+      score.details.add('${t.key}: não lido (esperado $expected)');
       continue;
     }
     if (cell.conflict) {
       score.conflicts++;
-      score.details.add('$where: conflito ${cell.candidates} (esperado $expected)');
+      score.details.add('${t.key}: conflito (esperado $expected)');
       continue;
     }
     final shown = cell.display;
-    final flagged = cell.needsReview(t.column);
     if (shown == expected) {
       score.correct++;
-      if (flagged) score.flaggedCorrect++;
-    } else if (_numeric(shown) == _numeric(expected)) {
+      if (cell.review) score.flaggedCorrect++;
+    } else if (_numeric(shown) == _numeric(expected) ||
+        (_zeroValue(shown) && _zeroValue(expected))) {
+      // A zero without its sign is a notation failure, not a wrong value.
       score.numericOnly++;
-      score.details.add('$where: notação $shown (esperado $expected)');
+      score.details.add('${t.key}: notação $shown (esperado $expected)');
     } else if (_numeric(shown).replaceAll(RegExp('[+-]'), '') ==
         _numeric(expected).replaceAll(RegExp('[+-]'), '')) {
       score.wrongSign++;
-      if (!flagged) score.silentErrors++;
-      score.details.add('$where: sinal $shown (esperado $expected)${flagged ? '' : ' SEM AVISO'}');
+      if (!cell.review) score.silentErrors++;
+      score.details.add('${t.key}: sinal $shown (esperado $expected)'
+        '${cell.review ? '' : ' SEM AVISO'}');
     } else {
       score.wrongValue++;
-      if (!flagged) score.silentErrors++;
-      score.details.add('$where: valor $shown (esperado $expected)${flagged ? '' : ' SEM AVISO'}');
+      if (!cell.review) score.silentErrors++;
+      score.details.add('${t.key}: valor $shown (esperado $expected)'
+        '${cell.review ? '' : ' SEM AVISO'}');
     }
   }
   return score;
 }
 
-/// Transcription of the reference photograph supplied by the workshop
-/// («Resumo dos dados do banco»), confirmed visually. Test data only.
+Map<String, CellOutcome> outcomesOf(List<ReferenceRow> rows) => {
+  for (final row in rows)
+    for (final column in ReferenceDraftStore.columns(row))
+      '${row.axle}|${row.label}|$column': CellOutcome.of(row.cells[column], column),
+};
+
+ReferenceScore scoreReference(List<ReferenceRow> rows, List<TruthCell> truth,
+        {bool Function(TruthCell)? include}) =>
+    scoreOutcomes(outcomesOf(rows), truth, include: include);
+
+/// Truth for every applicable position of [layout], from values keyed by
+/// `axle|label` with five entries (global, left, right, tol −, tol +).
 List<TruthCell> referencePhotoTruth(List<ReferenceRow> layout,
     Map<String, List<String?>> values) => [
   for (final row in layout)

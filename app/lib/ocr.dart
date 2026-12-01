@@ -71,22 +71,29 @@ class _LiveCellEvidence implements CellEvidence {
   CellCropResult? _crops;
 
   @override
-  Future<List<double?>> measure(List<ReferenceRow> rows, List<FrontReadTarget> targets) async {
+  Future<CellMeasurement> measure(List<ReferenceRow> rows, List<FrontReadTarget> targets) async {
     final watch = Stopwatch()..start();
     _targets = targets;
     try {
       final result = await compute(prepareCellCrops, CellCropRequest(
-        prepared: prepared.original, native: photo, scale: prepared.scale,
-        destination: temp.path, targets: targets, rows: rows, limit: firstRereadLimit));
+        prepared: prepared.original, native: photo, nativeRaw: prepared.nativeRaw,
+        sourceWidth: prepared.sourceWidth, sourceHeight: prepared.sourceHeight,
+        scale: prepared.scale, destination: temp.path, targets: targets, rows: rows,
+        limit: firstRereadLimit));
       _crops = result;
       trace.nativeCrops = result.native;
       for (var i = 0; i < targets.length && i < result.ink.length; i++) {
         final value = result.ink[i];
         if (value != null) trace.ink[targets[i].key] = value;
+        final glare = i < result.glare.length ? result.glare[i] : null;
+        if (glare != null) trace.glare[targets[i].key] = glare;
       }
-      return result.ink;
+      for (final entry in result.timings.entries) {
+        trace.timings['cells.${entry.key}'] = entry.value;
+      }
+      return CellMeasurement(result.ink, result.glare);
     } catch (_) {
-      return List.filled(targets.length, null);
+      return CellMeasurement(List.filled(targets.length, null));
     } finally {
       trace.timings['cells'] = watch.elapsedMilliseconds;
     }
@@ -178,8 +185,8 @@ class OnDeviceOcr {
       try {
         temp = await Directory.systemTemp.createTemp('multipneus-ocr-');
         final watch = Stopwatch()..start();
-        final images = await compute(prepareOcrImages,
-          [image.path, '${temp.path}/original.png', '${temp.path}/blue.png']);
+        final images = await compute(prepareOcrImages, [image.path,
+          '${temp.path}/original.png', '${temp.path}/blue.png', '${temp.path}/native.rgb']);
         prepared = images;
         primary = images.original;
         trace
@@ -188,6 +195,9 @@ class OnDeviceOcr {
           ..width = images.width
           ..height = images.height
           ..timings['prepare'] = watch.elapsedMilliseconds;
+        for (final entry in images.timings.entries) {
+          trace.timings['prepare.${entry.key}'] = entry.value;
+        }
       } catch (_) {
         // Unsupported format or preprocessing failure: keep the original OCR.
       }

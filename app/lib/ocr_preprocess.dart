@@ -7,13 +7,20 @@ import 'corghi_reference.dart';
 /// size is after EXIF orientation, so prepared = source * [scale].
 class PreparedOcrImages {
   const PreparedOcrImages(this.original, this.blue, this.width, this.height,
-      this.sourceWidth, this.sourceHeight);
+      this.sourceWidth, this.sourceHeight, {this.nativeRaw, this.timings = const {}});
   final String original;
   final String blue;
   final int width;
   final int height;
   final int sourceWidth;
   final int sourceHeight;
+
+  /// Oriented original pixels as raw RGB bytes, so the cell stage does not
+  /// decode the JPEG a second time. Null when it could not be written.
+  final String? nativeRaw;
+
+  /// Sub-stage durations in milliseconds, for the diagnostic trace.
+  final Map<String, int> timings;
   double get scale => width / sourceWidth;
 }
 
@@ -27,12 +34,32 @@ double blueDominance(img.Pixel p) =>
 int fixedGainGrey(double dominance) => (255 - (dominance - 8) * 5).clamp(0, 255).round();
 
 /// Runs in a worker isolate; does not modify the source. Paths: photo,
-/// prepared colour output, prepared blue output. The blue pass isolates
-/// blue text for the whole-image read.
+/// prepared colour output, prepared blue output and, optionally, raw native
+/// RGB output. The blue pass isolates blue text for the whole-image read.
 PreparedOcrImages prepareOcrImages(List<String> paths) {
+  final timings = <String, int>{};
+  final watch = Stopwatch()..start();
+  void lap(String name) {
+    timings[name] = watch.elapsedMilliseconds;
+    watch.reset();
+  }
   final decoded = img.decodeImage(File(paths[0]).readAsBytesSync());
   if (decoded == null) throw const FormatException('Imagem não suportada.');
-  final source = img.bakeOrientation(decoded);
+  var source = img.bakeOrientation(decoded);
+  if (source.numChannels != 3 || source.format != img.Format.uint8) {
+    source = source.convert(format: img.Format.uint8, numChannels: 3);
+  }
+  lap('decode');
+  String? nativeRaw;
+  if (paths.length > 3) {
+    try {
+      File(paths[3]).writeAsBytesSync(source.getBytes(order: img.ChannelOrder.rgb));
+      nativeRaw = paths[3];
+    } catch (_) {
+      nativeRaw = null; // The cell stage decodes the photograph instead.
+    }
+    lap('raw');
+  }
   var original = source;
   final longest = math.max(original.width, original.height);
   final target = math.min(2400, (longest * 1.45).round());
@@ -41,16 +68,30 @@ PreparedOcrImages prepareOcrImages(List<String> paths) {
         ? img.copyResize(original, width: target, interpolation: img.Interpolation.linear)
         : img.copyResize(original, height: target, interpolation: img.Interpolation.linear);
   }
+  lap('resize');
   final blue = img.Image(width: original.width, height: original.height, numChannels: 3);
   for (final p in original) {
     final grey = fixedGainGrey(blueDominance(p));
     blue.setPixelRgb(p.x, p.y, grey, grey, grey);
   }
+  lap('blue');
   // Temporary OCR inputs: PNG is lossless at any level; level 1 is faster.
   File(paths[1]).writeAsBytesSync(img.encodePng(original, level: 1));
   File(paths[2]).writeAsBytesSync(img.encodePng(blue, level: 1));
+  lap('encode');
   return PreparedOcrImages(paths[1], paths[2], original.width, original.height,
-    source.width, source.height);
+    source.width, source.height, nativeRaw: nativeRaw, timings: Map.unmodifiable(timings));
+}
+
+/// Fraction of near-white pixels (reflection washing out the screen).
+double glareFraction(img.Image crop) {
+  var white = 0;
+  var total = 0;
+  for (final p in crop) {
+    total++;
+    if ((p.r + p.g + p.b) / 3 > 235) white++;
+  }
+  return total == 0 ? 0 : white / total;
 }
 
 /// Blue dominance above which a pixel counts as screen text for ink.
@@ -101,9 +142,17 @@ class CellCropRequest {
     required this.targets,
     required this.rows,
     this.native,
+    this.nativeRaw,
+    this.sourceWidth = 0,
+    this.sourceHeight = 0,
     this.scale = 1,
     this.limit = 20,
   });
+
+  /// Raw RGB pixels of the oriented original, written by [prepareOcrImages].
+  final String? nativeRaw;
+  final int sourceWidth;
+  final int sourceHeight;
 
   /// Prepared colour image; used when the original cannot be decoded.
   final String prepared;
@@ -120,10 +169,15 @@ class CellCropRequest {
 }
 
 class CellCropResult {
-  const CellCropResult(this.ink, this.blue, this.colour, {required this.native});
+  const CellCropResult(this.ink, this.blue, this.colour,
+      {required this.native, this.glare = const [], this.timings = const {}});
 
   /// Ink fraction per request target, null when outside the image.
   final List<double?> ink;
+
+  /// Near-white fraction per request target, null when outside the image.
+  final List<double?> glare;
+  final Map<String, int> timings;
 
   /// Target index to crop file. Only cells selected for re-reading.
   final Map<int, String> blue;
@@ -139,11 +193,29 @@ class CellCropResult {
 /// downsampled image cannot restore detail lost in the reduction, so crops
 /// are taken from the original pixels when the photograph decodes.
 CellCropResult prepareCellCrops(CellCropRequest request) {
+  final timings = <String, int>{};
+  final watch = Stopwatch()..start();
   img.Image? source;
   var factor = 1.0;
   var native = false;
   final nativePath = request.native;
-  if (nativePath != null && request.scale > 0 && request.scale <= 1) {
+  final rawPath = request.nativeRaw;
+  if (rawPath != null && request.scale > 0 && request.scale <= 1 &&
+      request.sourceWidth > 0 && request.sourceHeight > 0) {
+    try {
+      final bytes = File(rawPath).readAsBytesSync();
+      if (bytes.length == request.sourceWidth * request.sourceHeight * 3) {
+        source = img.Image.fromBytes(width: request.sourceWidth,
+          height: request.sourceHeight, bytes: bytes.buffer,
+          bytesOffset: bytes.offsetInBytes, numChannels: 3, order: img.ChannelOrder.rgb);
+        factor = 1 / request.scale;
+        native = true;
+      }
+    } catch (_) {
+      source = null;
+    }
+  }
+  if (source == null && nativePath != null && request.scale > 0 && request.scale <= 1) {
     try {
       final decoded = img.decodeImage(File(nativePath).readAsBytesSync());
       if (decoded != null) {
@@ -164,11 +236,14 @@ CellCropResult prepareCellCrops(CellCropRequest request) {
     return CellCropResult(List.filled(request.targets.length, null), const {}, const {},
       native: false);
   }
+  timings['source'] = watch.elapsedMilliseconds;
+  watch.reset();
   final preparedWidth = source.width / factor;
   final preparedHeight = source.height / factor;
   final crops = <int, img.Image>{};
   final sizes = <int, (int, int)>{};
   final ink = <double?>[];
+  final glare = <double?>[];
   for (var i = 0; i < request.targets.length; i++) {
     final t = request.targets[i];
     final left = (t.x - t.width / 2).ceil();
@@ -180,6 +255,7 @@ CellCropResult prepareCellCrops(CellCropRequest request) {
     if (left < 0 || top < 0 || right > preparedWidth || bottom > preparedHeight ||
         width < 8 || height < 8 || width > 400 || height > 120) {
       ink.add(null);
+      glare.add(null);
       continue;
     }
     final crop = img.copyCrop(source,
@@ -189,8 +265,11 @@ CellCropResult prepareCellCrops(CellCropRequest request) {
     crops[i] = crop;
     sizes[i] = (width, height);
     ink.add(inkFraction(crop));
+    glare.add(glareFraction(crop));
   }
-  final measured = annotateInk(request.rows, request.targets, ink);
+  timings['measure'] = watch.elapsedMilliseconds;
+  watch.reset();
+  final measured = annotateInk(request.rows, request.targets, ink, glare: glare);
   final selected = selectRereadTargets(measured, request.targets, limit: request.limit);
   final blue = <int, String>{};
   final colour = <int, String>{};
@@ -217,6 +296,8 @@ CellCropResult prepareCellCrops(CellCropRequest request) {
       files[i] = path;
     }
   }
+  timings['crops'] = watch.elapsedMilliseconds;
   return CellCropResult(List.unmodifiable(ink), Map.unmodifiable(blue),
-    Map.unmodifiable(colour), native: native);
+    Map.unmodifiable(colour), native: native, glare: List.unmodifiable(glare),
+    timings: Map.unmodifiable(timings));
 }

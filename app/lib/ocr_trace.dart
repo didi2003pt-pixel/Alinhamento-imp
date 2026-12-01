@@ -129,10 +129,12 @@ class OcrTrace {
     this.blue,
     List<CropRead>? crops,
     Map<String, double>? ink,
+    Map<String, double>? glare,
     Map<String, int>? timings,
     this.nativeCrops,
   })  : crops = crops ?? [],
         ink = ink ?? {},
+        glare = glare ?? {},
         timings = timings ?? {};
 
   static const schema = 1;
@@ -150,6 +152,10 @@ class OcrTrace {
 
   /// Measured ink per cell key (axle|label|column).
   final Map<String, double> ink;
+
+  /// Measured near-white fraction per cell key. Absent in schema-1 traces
+  /// recorded before 0.3.0-pilot.3; replay then treats glare as unknown.
+  final Map<String, double> glare;
   final Map<String, int> timings;
 
   Map<String, Object?> toJson({List<ReferenceRow>? rows}) => {
@@ -169,6 +175,7 @@ class OcrTrace {
     },
     'crops': [for (final c in crops) c.toJson()],
     'ink': {for (final e in ink.entries) e.key: _r(e.value, 10000)},
+    'glare': {for (final e in glare.entries) e.key: _r(e.value, 10000)},
     if (rows != null) 'result': [
       for (final row in rows)
         {
@@ -181,8 +188,11 @@ class OcrTrace {
                 'candidates': row.cells[c].candidates,
                 'review': row.cells[c].needsReview(c),
                 'ink': row.cells[c].ink,
+                'evidence': row.cells[c].inkEvidence?.name,
+                'unitFromScreen': row.cells[c].unitFromScreen,
                 'passes': [
-                  for (final r in row.cells[c].readings) '${r.pass?.name}:${r.value}',
+                  for (final r in row.cells[c].readings)
+                    '${r.pass?.name}:${r.value}${r.raw == null ? '' : ' (${r.raw})'}',
                 ],
               },
           ],
@@ -217,6 +227,10 @@ class OcrTrace {
         for (final e in ((json['ink'] as Map?) ?? const {}).entries)
           e.key as String: (e.value as num).toDouble(),
       },
+      glare: {
+        for (final e in ((json['glare'] as Map?) ?? const {}).entries)
+          e.key as String: (e.value as num).toDouble(),
+      },
       timings: {
         for (final e in ((json['timingsMs'] as Map?) ?? const {}).entries)
           e.key as String: (e.value as num).toInt(),
@@ -227,9 +241,17 @@ class OcrTrace {
 
 /// Source of cell-level evidence after the whole-image passes: ink per
 /// cell rectangle and targeted re-reads. Live on device, recorded in replay.
+class CellMeasurement {
+  const CellMeasurement(this.ink, [this.glare = const []]);
+
+  /// Per target, null when unmeasurable.
+  final List<double?> ink;
+  final List<double?> glare;
+}
+
 abstract class CellEvidence {
-  /// Ink fraction per target (null when unmeasurable).
-  Future<List<double?>> measure(List<ReferenceRow> rows, List<FrontReadTarget> targets);
+  /// Ink and reflection per target.
+  Future<CellMeasurement> measure(List<ReferenceRow> rows, List<FrontReadTarget> targets);
 
   /// Raw OCR text per re-read target for [pass].
   Future<Map<FrontReadTarget, String>> read(List<FrontReadTarget> targets, OcrPass pass);
@@ -254,11 +276,16 @@ Future<ReferenceReadOutcome> interpretReferencePages(
   ];
   final diagnostics = <String, String>{};
   final geometry = <FrontReadTarget>[];
+  final screenText = '${original.text}\n${blue?.text ?? ''}';
   var rows = parseCorghiReference(original.lineBoxes(), original.wordBoxes(), numbers,
     diagnostics: diagnostics, cellTargets: geometry);
+  // The unit is a property of the screen. Established before selecting
+  // re-reads, so a cell missing only the degree glyph is not re-read.
+  rows = applyScreenUnit(rows, establishScreenUnit(rows, screenText));
   if (cells != null && geometry.isNotEmpty) {
-    final ink = await cells.measure(rows, geometry);
-    rows = annotateInk(rows, geometry, ink);
+    final measurement = await cells.measure(rows, geometry);
+    final ink = measurement.ink;
+    rows = annotateInk(rows, geometry, ink, glare: measurement.glare);
     final first = selectRereadTargets(rows, geometry, limit: firstRereadLimit);
     final firstRead = await cells.read(first, OcrPass.blueCrop);
     rows = mergeCellReadings(rows, firstRead, pass: OcrPass.blueCrop);
@@ -266,11 +293,21 @@ Future<ReferenceReadOutcome> interpretReferencePages(
     final secondRead = await cells.read(second, OcrPass.originalCrop);
     rows = mergeCellReadings(rows, secondRead, pass: OcrPass.originalCrop);
     final measured = ink.whereType<double>().length;
-    final empty = rows.expand((r) => r.cells).where((c) => c.emptyAtSource).length;
+    final all = rows.expand((r) => r.cells);
+    final empty = all.where((c) => c.emptyAtSource).length;
+    final undetermined = all.where((c) =>
+        c.candidates.isEmpty && c.inkEvidence == InkEvidence.undetermined).length;
     diagnostics['Células'] = '$measured de ${geometry.length} células medidas; '
-        '$empty vazias na origem. Releitura: ${first.length} recortes em contraste '
-        'adaptativo, ${second.length} em cor original.';
+        '$empty vazias na origem, $undetermined indeterminadas. Releitura: '
+        '${first.length} recortes em contraste adaptativo, ${second.length} em cor original.';
   }
+  final unit = establishScreenUnit(rows, screenText);
+  rows = applyScreenUnit(rows, unit);
+  final fromScreen = rows.expand((r) => r.cells).where((c) => c.unitFromScreen).length;
+  diagnostics['Unidade'] = unit == null
+      ? 'Unidade do ecrã não estabelecida: cada célula precisa do símbolo lido.'
+      : 'Unidade do ecrã: $unit (símbolo lido em várias células, sem outra unidade no ecrã); '
+        'aplicada a $fromScreen células sem o símbolo lido.';
   for (final axle in ['Dianteiro', 'Traseiro']) {
     diagnostics[axle] = '${diagnostics[axle] ?? ''} '
         '${toeConsistencyMessage(checkReferenceToe(rows, axle))}'.trim();
@@ -285,8 +322,9 @@ class RecordedCellEvidence implements CellEvidence {
   final OcrTrace trace;
 
   @override
-  Future<List<double?>> measure(List<ReferenceRow> rows, List<FrontReadTarget> targets) async =>
-      [for (final t in targets) trace.ink[t.key]];
+  Future<CellMeasurement> measure(List<ReferenceRow> rows, List<FrontReadTarget> targets) async =>
+      CellMeasurement([for (final t in targets) trace.ink[t.key]],
+        [for (final t in targets) trace.glare[t.key]]);
 
   @override
   Future<Map<FrontReadTarget, String>> read(List<FrontReadTarget> targets, OcrPass pass) async {
