@@ -26,7 +26,7 @@ void main() {
     final text = pdfPageText(bytes).single;
     expect(text, contains('DOCUMENTO DE TESTE - NÃO ENTREGAR AO CLIENTE'));
     expect(text, contains('Cambagem ESQ. -01.75° DIR. +09.99° 01.00 * Conflito *'));
-    expect(text, contains('Ângulo de impulso - - -'));
+    expect(text, contains('Ângulo de impulso Não lido Não lido Não lido'));
     expect(text, isNot(contains('N/A')));
     expect(text, isNot(contains('+91.01°')));
   });
@@ -79,9 +79,10 @@ void main() {
     final text = pdfPageText(bytes).single;
     expect(text, contains('EIXO DIANTEIRO'));
     expect(text, contains('EIXO TRASEIRO'));
-    expect(text, contains('Semi-convergência ESQ. -01.02° DIR. +01.47° - -'));
-    expect(text, contains('Convergência total +02.37° - -'));
-    expect(text, contains('Traço: vazio na fotografia ou não medido.'));
+    // Unmeasured cells are never presented as empty.
+    expect(text, contains('Semi-convergência ESQ. -01.02° DIR. +01.47° Não lido Não lido'));
+    expect(text, contains('Convergência total +02.37° Não lido Não lido'));
+    expect(text, contains('Traço: vazio medido na fotografia.'));
     expect(text, isNot(contains('N/A')));
   });
 
@@ -100,7 +101,7 @@ void main() {
       throwsFormatException);
     expect(ReferencePdf.canPreview([uncertain], {}), isTrue);
     final bytes = await ReferencePdf.preview(rows: [uncertain], reviewed: {}, date: date);
-    expect(pdfPageText(bytes).single, contains('Desalinhamento 02.07 * - -'));
+    expect(pdfPageText(bytes).single, contains('Desalinhamento 02.07 * Não lido Não lido'));
   });
 
   test('no readable values or invalid edits are rejected', () async {

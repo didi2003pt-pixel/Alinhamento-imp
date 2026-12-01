@@ -16,10 +16,10 @@ class ReferencePdf {
     final key = ReferenceDraftStore.key(row, column);
     if (reviewed.containsKey(key)) return reviewed[key] ?? 'Ausente';
     final candidate = row.cells[column];
-    // Only a measured absence of screen text is shown as empty. Unmeasured
-    // cells keep the previous neutral dash; text present but unrecognised
-    // is a read failure and is named as such.
-    if (candidate.candidates.isEmpty) return candidate.hasInk == true ? 'Não lido' : '-';
+    // Only an absence of screen text proven by measurement is shown as
+    // empty. Anything else without a reading (text present, ambiguous or
+    // unmeasured) is a read failure and is named as such.
+    if (candidate.candidates.isEmpty) return candidate.emptyAtSource ? '-' : 'Não lido';
     if (candidate.inkContradiction) return 'Posição *';
     if (candidate.conflict) return 'Conflito *';
     if (candidate.needsFormatReview) return 'Formato *';
@@ -113,8 +113,8 @@ class ReferencePdf {
         ],
         pw.Container(
           color: light, padding: const pw.EdgeInsets.all(10),
-          child: pw.Text('Traço: vazio na fotografia ou não medido. '
-            'Não lido: texto na fotografia não reconhecido. Ausente: assinalado manualmente. '
+          child: pw.Text('Traço: vazio medido na fotografia. '
+            'Não lido: sem leitura e sem prova de vazio. Ausente: assinalado manualmente. '
             'Asterisco: dúvida de leitura (conflito, formato, posição ou sinal); consulte a fotografia. '
             'Os valores automáticos preservam a notação lida. Referências do banco, para testes.',
             style: const pw.TextStyle(fontSize: 9, color: muted)),
