@@ -50,11 +50,31 @@ O modo híbrido mede a tinta na fotografia com o código de produção, como o t
 
 **Ainda não demonstrável por reprodução** (exige ML Kit novo): as 3 células traseiras em falta. São a tol. + da convergência sem `+` e a tol. − da cambagem sem `-`, ambas assinaladas, e a tol. − do ângulo de impulso (`-O0.50•`, rejeitada). O registo não tem recortes traseiros, porque a Pilot 2 nunca os fez.
 
-## 5. Validação privada
+## 5. Validação privada e ML Kit real no emulador
 
 - Repositório privado `didi2003pt-pixel/alinhamento-imp-validacao` com o caso 01 (fotografia, registo, transcrição).
-- Workflow «Validação OCR»: (1) reprodução dos registos contra qualquer versão pública; (2) leitura com ML Kit num emulador Android, com score e registo como artefacto privado.
+- Workflow «Validação OCR»: (1) reprodução dos registos contra qualquer versão pública (passou em todos os runs); (2) leitura com ML Kit num emulador Android x86_64 (API 34), com score e registo como artefacto privado.
 - O teste de integração (`app/integration_test/ocr_validation_test.dart`) é genérico e não contém dados.
+- Antes de o emulador funcionar, três runs falharam: duas vezes por falta de disco no runner (a partição de dados não cabia e a limpeza estava fora de ordem) e uma vez com o runner sem resposta, provavelmente por falta de memória com Gradle (8 GB) e o emulador em simultâneo. Corrigido com limpeza prévia, compilação antes do emulador, Gradle limitado a 3 GB e build só para x86_64.
+
+### Resultado com ML Kit real (emulador, código `fbfecac`)
+
+| Conjunto | Pilot 2 no telemóvel | Emulador · código novo |
+| --- | --- | --- |
+| Exatas / sem aviso (42) | 30 / 25 | **39 / 36** |
+| Prioritárias exatas (15) | 15 (14 sem aviso) | **15** (14 sem aviso) |
+| Traseiro exatas (14) | 6 | **12** |
+| Não lidas | 3 | **0** (ângulo de impulso completo) |
+| Vazias comprovadas (10) | 4 | **10** |
+| Erros silenciosos / inventados | 0 / 0 | 0 / 0 |
+
+Falhas restantes no emulador:
+- Traseiro, convergência total, tol. +: `00.32°`, sinal perdido (assinalado).
+- Traseiro, cambagem, tol. −: `01.00°`, sinal perdido (assinalado).
+- Dianteiro, esterçamento máx. interno, tol. −: `-00.00°` onde a fotografia mostra `+00.00°`. O valor é zero, mas é a **primeira prova de um `+` lido como `-`**, o mecanismo que fundamenta a regra assimétrica do sinal. Os zeros estão isentos de revisão de sinal, por isso a notação errada aparece sem aviso. Fica como decisão pendente: assinalar zeros com um único `-` lido, ou aceitar a notação, já que o valor é idêntico.
+
+O emulador corre a app em modo debug (JIT) com CPU x86 emulada. Os tempos medidos (≈137 s no total) **não** representam o telemóvel.
+
 
 ## 6. Assinatura de teste estável
 
