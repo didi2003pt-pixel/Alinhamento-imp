@@ -581,10 +581,13 @@ List<ReferenceRow> parseCorghiReference(
           readings: List.unmodifiable(readings),
         );
         values.add(cell);
-        if (cellTargets != null) {
+        if (cellTargets != null && !reused) {
           // Every applicable cell of a recognised row gets a bounded
           // rectangle for ink measurement; selection for re-reading is
           // separate. Limit it to this row and column, never neighbours.
+          // Columns estimated from the other axle are not physical
+          // evidence: an empty measurement there could be a misplaced
+          // rectangle, so no cell of that axle is measured or re-read.
           final maxHalfWidth = c == 1 || c == 2
               ? math.min(gap * .29, (centers[2] - centers[1]) * .44)
               : gap * .35;

@@ -66,7 +66,7 @@ O motor de relatórios de medições (`domain/measurement.dart`, `report/report_
 - Magnitudes diferentes ou sinais explícitos opostos dão `Conflito`. Nunca se escolhe arbitrariamente.
 - Um sinal perdido não contradiz um sinal lido. Só deixa de haver aviso quando **duas passagens independentes** leem o mesmo sinal explícito.
 - O `°` lido como terceira casa decimal `9`/`0` é uma variante tipográfica **apenas** se outra leitura tiver exatamente os mesmos dígitos. Nunca é aceite sozinho e nunca acrescenta unidade.
-- Tinta (`ink`): cobertura de texto azul medida na fotografia. Com `< 3 %` a célula está vazia na origem (traço no PDF). Um valor numa célula sem tinta é dúvida de posição. Com tinta e sem leitura, a célula é «Não lido». A tinta nunca cria valores.
+- Tinta (`ink`): cobertura de texto azul medida na fotografia. Com `< 3 %` a célula está vazia na origem (traço no PDF). Um valor numa célula sem tinta é dúvida de posição. Com tinta e sem leitura, a célula é «Não lido». A tinta nunca cria valores. Colunas estimadas a partir do outro eixo não são evidência física: nesse eixo não se mede tinta nem se relê.
 - Relações matemáticas (por exemplo a coerência da convergência) servem só de diagnóstico. Nunca preenchem valores.
 - Valores de teste nunca entram como constantes no código de produção.
 

@@ -61,6 +61,15 @@ void main() {
     expect(diagnostics['Traseiro'], contains('estimadas'));
   });
 
+  test('estimated rear columns are never measured for ink or re-read', () {
+    final targets = <FrontReadTarget>[];
+    final headers = sample.headers.where((b) => b.y < 500).toList();
+    parseCorghiReference(sample.lines, headers, sample.sampleWords(),
+      cellTargets: targets);
+    expect(targets.where((t) => t.axle == 'Dianteiro'), hasLength(35));
+    expect(targets.where((t) => t.axle == 'Traseiro'), isEmpty);
+  });
+
   test('missing rear labels remain blank despite front geometry', () {
     final lines = sample.lines.where((b) => b.y < 600).toList();
     final rows = parseCorghiReference(lines, sample.headers.where((b) => b.y < 500).toList(),
