@@ -21,11 +21,33 @@ void main() {
     expect(partial.needsSignReview, isTrue);
   });
 
-  test('do not hide sign conflicts or suspicious third digit', () {
+  test('do not hide sign conflicts or an uncorroborated third digit', () {
     expect(const ReferenceCell(['-01.75°', '+01.75°']).conflict, isTrue);
-    expect(const ReferenceCell(['+13.139', '+13.13']).conflict, isTrue);
     expect(const ReferenceCell(['00.009']).needsFormatReview, isTrue);
     expect(const ReferenceCell(['00.009']).display, '00.009');
+    // A third digit other than the observed degree confusions stays numeric.
+    expect(const ReferenceCell(['+13.138', '+13.13']).conflict, isTrue);
+    // Different digits remain a real divergence.
+    expect(const ReferenceCell(['+13.139', '+13.14°']).conflict, isTrue);
+  });
+
+  test('degree glyph read as 9/0 is typographic when digits are corroborated', () {
+    // Observed on device: +13.139 / +13.13, 00.109, 00.009, +00.320.
+    const kingPin = ReferenceCell(['+13.139', '+13.13°']);
+    expect(kingPin.conflict, isFalse);
+    expect(kingPin.needsFormatReview, isFalse);
+    expect(kingPin.display, '+13.13°');
+    const tolerance = ReferenceCell(['+00.320', '+00.32']);
+    expect(tolerance.conflict, isFalse);
+    expect(tolerance.display, '+00.32');
+    // Corroboration never supplies the unit.
+    expect(tolerance.needsUnitReview, isTrue);
+    const zero = ReferenceCell(['00.009', '+00.00°']);
+    expect(zero.conflict, isFalse);
+    expect(zero.needsSignReview, isFalse);
+    expect(zero.display, '+00.00°');
+    // The typographic variant still carries its own sign evidence.
+    expect(const ReferenceCell(['-13.139', '+13.13°']).conflict, isTrue);
   });
 
   test('rear missing headers uses bounded front geometry only with rear labels', () {

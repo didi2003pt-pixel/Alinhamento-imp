@@ -16,7 +16,11 @@ class ReferencePdf {
     final key = ReferenceDraftStore.key(row, column);
     if (reviewed.containsKey(key)) return reviewed[key] ?? 'Ausente';
     final candidate = row.cells[column];
-    if (candidate.candidates.isEmpty) return '-';
+    // Only a measured absence of screen text is shown as empty. Unmeasured
+    // cells keep the previous neutral dash; text present but unrecognised
+    // is a read failure and is named as such.
+    if (candidate.candidates.isEmpty) return candidate.hasInk == true ? 'Não lido' : '-';
+    if (candidate.inkContradiction) return 'Posição *';
     if (candidate.conflict) return 'Conflito *';
     if (candidate.needsFormatReview) return 'Formato *';
     if (candidate.hasOppositeToleranceSign(column)) {
@@ -109,10 +113,10 @@ class ReferencePdf {
         ],
         pw.Container(
           color: light, padding: const pw.EdgeInsets.all(10),
-          child: pw.Text('O traço indica um campo vazio na origem ou sem leitura. '
-            'Ausente indica ausência assinalada manualmente. '
-            'O asterisco assinala uma dúvida de leitura. Consulte a fotografia em caso de conflito, formato ou sinal incompatível. '
-            'Os valores automáticos preservam a notação lida. Esta ficha contém referências do banco e destina-se a testes.',
+          child: pw.Text('Traço: vazio na fotografia ou não medido. '
+            'Não lido: texto na fotografia não reconhecido. Ausente: assinalado manualmente. '
+            'Asterisco: dúvida de leitura (conflito, formato, posição ou sinal); consulte a fotografia. '
+            'Os valores automáticos preservam a notação lida. Referências do banco, para testes.',
             style: const pw.TextStyle(fontSize: 9, color: muted)),
         ),
       ],

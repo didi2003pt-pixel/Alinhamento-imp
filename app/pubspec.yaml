@@ -1,7 +1,7 @@
 name: alignment_center
 description: MULTIPNEUS Alignment Center — aplicação móvel offline.
 publish_to: 'none'
-version: 0.3.0-pilot.1+18
+version: 0.3.0-pilot.2+19
 environment:
   sdk: '>=3.8.0 <4.0.0'
 dependencies:

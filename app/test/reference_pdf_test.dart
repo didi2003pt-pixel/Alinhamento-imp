@@ -81,7 +81,7 @@ void main() {
     expect(text, contains('EIXO TRASEIRO'));
     expect(text, contains('Semi-convergência ESQ. -01.02° DIR. +01.47° - -'));
     expect(text, contains('Convergência total +02.37° - -'));
-    expect(text, contains('indica um campo vazio na origem ou sem leitura.'));
+    expect(text, contains('Traço: vazio na fotografia ou não medido.'));
     expect(text, isNot(contains('N/A')));
   });
 

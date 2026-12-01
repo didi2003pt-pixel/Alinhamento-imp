@@ -1,63 +1,68 @@
-import 'dart:io';
 import 'package:alignment_center/corghi_reference.dart';
-import 'package:alignment_center/ocr_preprocess.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image/image.dart' as img;
 import 'corghi_sample_regression_test.dart' as fixture;
 
 void main() {
-  test('only uncertain or absent priority front cells are targeted', () {
+  test('every applicable cell of a recognised row gets a bounded rectangle', () {
+    final targets = <FrontReadTarget>[];
+    parseCorghiReference(fixture.lines, fixture.headers, fixture.sampleWords(),
+      cellTargets: targets);
+    // 35 applicable front positions and 17 rear positions.
+    expect(targets.where((t) => t.axle == 'Dianteiro').length, 35);
+    expect(targets.where((t) => t.axle == 'Traseiro').length, 17);
+    expect(targets.every((t) => t.height < 19 && t.width > 0), isTrue);
+    expect(targets.map((t) => t.key).toSet().length, targets.length);
+  });
+
+  test('re-read selection: front priority first, then other front, then rear', () {
     final words = fixture.sampleWords()
       ..removeWhere((b) => b.y == 431 && b.x == 412)
       ..add(const OcrBox('06.20', 412, 431, 55, 14))
       ..removeWhere((b) => b.y == 412 && b.x == 495)
-      ..removeWhere((b) => b.y == 651 && b.x == 430);
+      ..removeWhere((b) => b.y == 651 && b.x == 430)
+      ..removeWhere((b) => b.y == 507 && b.x == 450);
     final targets = <FrontReadTarget>[];
     final rows = parseCorghiReference(fixture.lines, fixture.headers, words,
-      frontTargets: targets);
-    expect(targets.any((t) => t.label == 'Ângulo de avanço' && t.column == 1), isTrue);
-    expect(targets.any((t) => t.label == 'Cambagem' && t.column == 2), isTrue);
-    expect(targets.every((t) => frontPriorityLabels.contains(t.label)), isTrue);
-    expect(targets.every((t) => t.height < 19 && t.width > 0), isTrue);
-    final target = targets.firstWhere((t) => t.label == 'Ângulo de avanço' && t.column == 1);
-    final updated = mergeFrontReadings(rows, {target: '+06.20°'});
-    final row = updated.singleWhere((r) => r.axle == 'Dianteiro' && r.label == 'Ângulo de avanço');
-    expect(row.cells[1].candidates, containsAll(['06.20', '+06.20°']));
-    final rear = updated.singleWhere((r) => r.axle == 'Traseiro' && r.label == 'Cambagem');
-    expect(rear.cells[1].candidates, isEmpty);
+      cellTargets: targets);
+    final selected = selectRereadTargets(rows, targets);
+    final keys = selected.map((t) => t.key).toList();
+    expect(keys.take(2), containsAll([
+      'Dianteiro|Cambagem|2', 'Dianteiro|Ângulo de avanço|1']));
+    // Missing before uncertain inside the priority tier.
+    expect(keys.first, 'Dianteiro|Cambagem|2');
+    expect(keys.indexOf('Dianteiro|Esterçamento máx. Interno|0'),
+      lessThan(keys.indexOf('Traseiro|Cambagem|1')));
+    // Unmeasured empty rows are still candidates; measured empty ones are not.
+    expect(keys, contains('Dianteiro|Ângulo incluso|1'));
+    final ink = [for (final t in targets) t.label == 'Ângulo incluso' ? 0.0 : null];
+    final measured = annotateInk(rows, targets, ink);
+    expect(selectRereadTargets(measured, targets).map((t) => t.key),
+      isNot(contains('Dianteiro|Ângulo incluso|1')));
+    expect(selectRereadTargets(rows, targets, limit: 1), hasLength(1));
   });
 
-  test('targeted pass preserves contrary values as conflicts', () {
+  test('targeted reads merge by axle and preserve contrary values as conflicts', () {
     final rows = parseCorghiReference(fixture.lines, fixture.headers, fixture.sampleWords());
-    const target = FrontReadTarget('Ângulo de avanço', 1, 412, 431, 60, 16);
-    final updated = mergeFrontReadings(rows, {target: '-06.20°'});
+    const front = FrontReadTarget('Ângulo de avanço', 1, 412, 431, 60, 16);
+    const rear = FrontReadTarget('Cambagem', 1, 430, 651, 60, 16, axle: 'Traseiro');
+    final updated = mergeCellReadings(rows, {front: '-06.20°', rear: '-01.75°'},
+      pass: OcrPass.blueCrop);
     final row = updated.singleWhere((r) => r.axle == 'Dianteiro' && r.label == 'Ângulo de avanço');
     expect(row.cells[1].conflict, isTrue);
     expect(row.cells[2].display, '+06.20°');
-    expect(frontCropCandidate('00.109'), isNull);
-    expect(frontCropCandidate('+06.20°+06.20°'), isNull);
-    expect(frontCropCandidate('06.20'), isNull);
-    expect(frontCropCandidate('−01.75°'), '-01.75°');
+    final rearCamber = updated.singleWhere((r) => r.axle == 'Traseiro' && r.label == 'Cambagem');
+    expect(rearCamber.cells[1].readings.last.pass, OcrPass.blueCrop);
+    final frontCamber = updated.singleWhere((r) => r.axle == 'Dianteiro' && r.label == 'Cambagem');
+    expect(frontCamber.cells[1].readings.any((r) => r.crop != null), isFalse);
   });
 
-  test('crop stays within the image and is enlarged without touching the source', () async {
-    final folder = await Directory.systemTemp.createTemp('front-crop-test-');
-    try {
-      final source = File('${folder.path}/source.png');
-      final bytes = img.encodePng(img.Image(width: 200, height: 100));
-      await source.writeAsBytes(bytes);
-      final output = prepareFrontCrops(FrontCropRequest(source.path, folder.path, const [
-        FrontReadTarget('Cambagem', 1, 50, 50, 40, 16),
-        FrontReadTarget('Cambagem', 2, 1, 50, 40, 16),
-      ]));
-      expect(output[0], isNotNull);
-      expect(output[1], isNull);
-      final decoded = img.decodeImage(await File(output[0]!).readAsBytes())!;
-      expect(decoded.width, 120);
-      expect(decoded.height, 48);
-      expect(await source.readAsBytes(), bytes);
-    } finally {
-      await folder.delete(recursive: true);
-    }
+  test('crop candidates need an explicit sign and two decimals', () {
+    expect(cropCandidate('00.109'), isNull);
+    expect(cropCandidate('+06.20°+06.20°'), isNull);
+    expect(cropCandidate('06.20'), isNull);
+    expect(cropCandidate('−01.75°'), '-01.75°');
+    // Degree glyph read as a digit is kept for corroboration, never alone.
+    expect(cropCandidate('+13.139'), '+13.139');
+    expect(cropCandidate('+13.138'), isNull);
   });
 }

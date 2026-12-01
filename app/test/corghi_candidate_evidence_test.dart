@@ -93,7 +93,7 @@ void main() {
       OcrBox('-02.59°', 357, 180, 40, 12, pass: OcrPass.original),
     ]);
     const crop = FrontReadTarget('Cambagem', 1, 357, 180, 60, 16);
-    final merged = mergeFrontReadings(
+    final merged = mergeCellReadings(
       rows, {crop: '+02.59°'}, pass: OcrPass.originalCrop,
     );
     final cell = merged[2].cells[1];
@@ -110,11 +110,12 @@ void main() {
     final rows = parseCorghiReference(fixture.lines, fixture.headers, const [
       OcrBox('+00.00°', 560, 140, 40, 12),
       OcrBox('-00.00°', 700, 140, 40, 12),
-    ], frontTargets: targets);
+    ], cellTargets: targets);
 
     expect(rows[0].cells[3].display, '+00.00°');
     expect(rows[0].cells[4].display, '-00.00°');
-    expect(targets.where((target) => target.label == 'Convergência total')
+    expect(selectRereadTargets(rows, targets)
+      .where((target) => target.axle == 'Dianteiro' && target.label == 'Convergência total')
       .map((target) => target.column), [0]);
   });
 }

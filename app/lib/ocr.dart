@@ -1,15 +1,20 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'corghi_reference.dart';
-import 'reference_toe_consistency.dart';
 import 'reference_read_counts.dart';
 import 'reference_review.dart';
 import 'reference_draft_store.dart' show ReferenceDraftStore;
 import 'reference_pdf.dart';
 import 'vehicle_identity.dart';
 import 'ocr_preprocess.dart';
+import 'ocr_trace.dart';
+import 'app_info.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 enum ScreenKind { empty, reference, unverified }
 
@@ -36,52 +41,104 @@ ScreenKind classifyScreen(String raw) {
 }
 
 class OcrResult {
-  const OcrResult(this.raw, {this.referenceRows = const [], this.bluePass = false, this.diagnostics = const {}});
+  const OcrResult(this.raw, {this.referenceRows = const [], this.bluePass = false,
+      this.diagnostics = const {}, this.trace});
   final Map<String, String> diagnostics;
   final List<ReferenceRow> referenceRows;
   final bool bluePass;
   final String raw;
+
+  /// Local diagnostic record of this read, exported only on request.
+  final OcrTrace? trace;
   ScreenKind get kind => classifyScreen(raw);
   // No report eligibility until the verified structured parser exists.
   bool get canIssueReport => false;
 }
 
-class OnDeviceOcr {
-  static OcrBox _box(String text, Rect r, [OcrPass? pass]) =>
-      OcrBox(text, r.center.dx, r.center.dy, r.width, r.height, pass: pass);
-  static List<OcrBox> _lines(RecognizedText value) => [
-    for (final b in value.blocks)
-      for (final line in b.lines) _box(line.text, line.boundingBox),
-  ];
-  static List<OcrBox> _words(RecognizedText value) => [
-    for (final b in value.blocks)
-      for (final line in b.lines)
-        for (final word in line.elements) _box(word.text, word.boundingBox),
-  ];
+String _sha256File(String path) => sha256.convert(File(path).readAsBytesSync()).toString();
 
-  static List<OcrBox> _numbers(RecognizedText value, OcrPass pass) {
-    final elements = <OcrBox>[];
-    final lines = <OcrBox>[];
-    final joined = <OcrBox>[];
-    for (final block in value.blocks) {
-      for (final line in block.lines) {
-        final words = [
-          for (final word in line.elements) _box(word.text, word.boundingBox, pass),
-        ];
-        elements.addAll(words);
-        lines.add(_box(line.text, line.boundingBox, pass));
-        joined.addAll(joinNumericPunctuation(words));
+/// Cell evidence from the photograph on the device: one decode of the
+/// original, ink per cell, then ML Kit on selected cell crops. Any failure
+/// leaves the whole-image readings untouched.
+class _LiveCellEvidence implements CellEvidence {
+  _LiveCellEvidence(this.recognizer, this.prepared, this.photo, this.temp, this.trace);
+  final TextRecognizer recognizer;
+  final PreparedOcrImages prepared;
+  final String photo;
+  final Directory temp;
+  final OcrTrace trace;
+  List<FrontReadTarget> _targets = const [];
+  CellCropResult? _crops;
+
+  @override
+  Future<List<double?>> measure(List<ReferenceRow> rows, List<FrontReadTarget> targets) async {
+    final watch = Stopwatch()..start();
+    _targets = targets;
+    try {
+      final result = await compute(prepareCellCrops, CellCropRequest(
+        prepared: prepared.original, native: photo, scale: prepared.scale,
+        destination: temp.path, targets: targets, rows: rows, limit: firstRereadLimit));
+      _crops = result;
+      trace.nativeCrops = result.native;
+      for (var i = 0; i < targets.length && i < result.ink.length; i++) {
+        final value = result.ink[i];
+        if (value != null) trace.ink[targets[i].key] = value;
+      }
+      return result.ink;
+    } catch (_) {
+      return List.filled(targets.length, null);
+    } finally {
+      trace.timings['cells'] = watch.elapsedMilliseconds;
+    }
+  }
+
+  @override
+  Future<Map<FrontReadTarget, String>> read(List<FrontReadTarget> targets, OcrPass pass) async {
+    final crops = _crops;
+    if (crops == null) return const {};
+    final watch = Stopwatch()..start();
+    final files = pass == OcrPass.blueCrop ? crops.blue : crops.colour;
+    final output = <FrontReadTarget, String>{};
+    for (final target in targets) {
+      final path = files[_targets.indexOf(target)];
+      if (path == null) continue;
+      try {
+        final read = await recognizer.processImage(InputImage.fromFilePath(path));
+        trace.crops.add(CropRead(pass, target, read.text));
+        output[target] = read.text;
+      } catch (_) {
+        // A failed crop must not affect other values.
       }
     }
-    return [...elements, ...lines, ...joined];
+    trace.timings[pass.name] = watch.elapsedMilliseconds;
+    return output;
   }
+}
+
+class OnDeviceOcr {
+  static OcrItem _item(String text, Rect r, double? confidence,
+          [List<OcrItem> symbols = const []]) =>
+      OcrItem(text, r.center.dx, r.center.dy, r.width, r.height,
+        confidence: confidence, symbols: symbols);
+
+  static OcrPage _page(RecognizedText value) => OcrPage(value.text, [
+    for (final block in value.blocks)
+      for (final line in block.lines)
+        OcrLine(_item(line.text, line.boundingBox, line.confidence), [
+          for (final element in line.elements)
+            _item(element.text, element.boundingBox, element.confidence, [
+              for (final symbol in element.symbols)
+                _item(symbol.text, symbol.boundingBox, symbol.confidence),
+            ]),
+        ]),
+  ]);
 
   static String _passSummary(Iterable<ReferenceRow> rows, String axle) {
     const labels = {
       OcrPass.original: 'original',
       OcrPass.blue: 'azul',
-      OcrPass.blueCrop: 'recorte azul',
-      OcrPass.originalCrop: 'recorte original',
+      OcrPass.blueCrop: 'recorte adaptativo',
+      OcrPass.originalCrop: 'recorte cor',
     };
     final counts = <OcrPass, int>{};
     final conflictPasses = <OcrPass>{};
@@ -112,106 +169,69 @@ class OnDeviceOcr {
 
   Future<OcrResult> read(File image) async {
     final timer = Stopwatch()..start();
+    final trace = OcrTrace(app: '$appVersion+$appBuild', createdAt: DateTime.now());
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     Directory? temp;
     try {
       String primary = image.path;
-      String? blue;
+      PreparedOcrImages? prepared;
       try {
         temp = await Directory.systemTemp.createTemp('multipneus-ocr-');
-        final paths = await compute(prepareOcrImages,
+        final watch = Stopwatch()..start();
+        final images = await compute(prepareOcrImages,
           [image.path, '${temp.path}/original.png', '${temp.path}/blue.png']);
-        primary = paths[0];
-        blue = paths[1];
+        prepared = images;
+        primary = images.original;
+        trace
+          ..sourceWidth = images.sourceWidth
+          ..sourceHeight = images.sourceHeight
+          ..width = images.width
+          ..height = images.height
+          ..timings['prepare'] = watch.elapsedMilliseconds;
       } catch (_) {
         // Unsupported format or preprocessing failure: keep the original OCR.
       }
+      try {
+        trace.sourceSha256 = await compute(_sha256File, image.path);
+      } catch (_) {
+        // The hash only links a diagnostic to a photograph.
+      }
+      var watch = Stopwatch()..start();
       final result = await recognizer.processImage(InputImage.fromFilePath(primary));
+      final originalPage = _page(result);
+      trace
+        ..original = originalPage
+        ..timings['original'] = watch.elapsedMilliseconds;
       final kind = classifyScreen(result.text);
-      if (kind != ScreenKind.reference) return OcrResult(result.text);
-      final words = _words(result);
-      final numbers = _numbers(result, OcrPass.original);
-      var enhanced = false;
-      if (blue != null) {
+      if (kind != ScreenKind.reference) return OcrResult(result.text, trace: trace);
+      OcrPage? bluePage;
+      if (prepared != null) {
         try {
-          final second = await recognizer.processImage(InputImage.fromFilePath(blue));
-          numbers.addAll(_numbers(second, OcrPass.blue));
-          enhanced = true;
+          watch = Stopwatch()..start();
+          final second = await recognizer.processImage(InputImage.fromFilePath(prepared.blue));
+          bluePage = _page(second);
+          trace
+            ..blue = bluePage
+            ..timings['blue'] = watch.elapsedMilliseconds;
         } catch (_) {
           // Original pass remains usable; do not claim a successful second pass.
         }
       }
-      final diagnostics = <String, String>{};
-      final targets = <FrontReadTarget>[];
-      var rows = parseCorghiReference(_lines(result), words, numbers,
-        diagnostics: diagnostics, frontTargets: targets);
-      if (blue != null && temp != null && targets.isNotEmpty) {
-        try {
-          final selected = targets.take(15).toList();
-          final crops = await compute(prepareFrontCrops,
-            FrontCropRequest(blue, temp.path, selected));
-          final recovered = <FrontReadTarget, String>{};
-          var attempted = 0;
-          for (var i = 0; i < crops.length; i++) {
-            final path = crops[i];
-            if (path == null) continue;
-            try {
-              attempted++;
-              final read = await recognizer.processImage(InputImage.fromFilePath(path));
-              final candidate = frontCropCandidate(read.text);
-              if (candidate != null) recovered[selected[i]] = candidate;
-            } catch (_) {
-              // Failure of one crop does not discard the original reading.
-            }
-          }
-          rows = mergeFrontReadings(rows, recovered, pass: OcrPass.blueCrop);
-          diagnostics['Dianteiro'] = '${diagnostics['Dianteiro'] ?? ''} '
-              'Segunda leitura: $attempted células isoladas; '
-              '${recovered.length} candidatos adicionais, não confirmados.';
-        } catch (_) {
-          // Keep the first two OCR passes intact if targeted OCR is unavailable.
-        }
-      }
-      if (blue != null && temp != null) {
-        final selected = alternateFrontTargets(rows, targets);
-        if (selected.isNotEmpty) {
-          try {
-            // The original prepared colour image shares the same geometry
-            // as the blue pass. It may preserve signs lost by the filter.
-            final crops = await compute(prepareFrontCrops,
-              FrontCropRequest(primary, temp.path, selected, alternate: true));
-            final recovered = <FrontReadTarget, String>{};
-            var attempted = 0;
-            for (var i = 0; i < crops.length; i++) {
-              final path = crops[i];
-              if (path == null) continue;
-              try {
-                attempted++;
-                final read = await recognizer.processImage(InputImage.fromFilePath(path));
-                final candidate = frontCropCandidate(read.text);
-                if (candidate != null) recovered[selected[i]] = candidate;
-              } catch (_) {
-                // A failed crop must not affect other values.
-              }
-            }
-            rows = mergeFrontReadings(rows, recovered, pass: OcrPass.originalCrop);
-            diagnostics['Dianteiro'] = '${diagnostics['Dianteiro'] ?? ''} '
-                'Contraste original: $attempted células; '
-                '${recovered.length} candidatos adicionais, não confirmados.';
-          } catch (_) {
-            // Preserve all prior OCR results if the alternate pass fails.
-          }
-        }
-      }
+      final evidence = prepared != null && temp != null
+          ? _LiveCellEvidence(recognizer, prepared, image.path, temp, trace)
+          : null;
+      final outcome = await interpretReferencePages(originalPage, bluePage, evidence);
       final duration = timer.elapsedMilliseconds;
+      trace.timings['total'] = duration;
+      final diagnostics = {...outcome.diagnostics};
       for (final axle in ['Dianteiro', 'Traseiro']) {
-        final consistency = checkReferenceToe(rows, axle);
         diagnostics[axle] = '${diagnostics[axle] ?? ''} '
-            '${toeConsistencyMessage(consistency)} ${_passSummary(rows, axle)}'
+            '${_passSummary(outcome.rows, axle)}'
             '${axle == 'Dianteiro' ? ' Leitura total: $duration ms.' : ''}';
       }
-      return OcrResult(result.text, referenceRows: rows,
-        bluePass: enhanced, diagnostics: Map.unmodifiable(diagnostics));
+      return OcrResult(result.text, referenceRows: outcome.rows,
+        bluePass: bluePage != null, diagnostics: Map.unmodifiable(diagnostics),
+        trace: trace);
     } finally {
       try {
         await recognizer.close();
@@ -243,6 +263,36 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
   OcrResult? result;
   bool busy = false;
   String? error;
+  String? exportStatus;
+
+  /// Operator-initiated only. Nothing is sent automatically.
+  Future<void> _exportTrace(BuildContext buttonContext, OcrResult current) async {
+    final trace = current.trace;
+    if (busy || trace == null) return;
+    final box = buttonContext.findRenderObject();
+    final origin = box is RenderBox ? box.localToGlobal(Offset.zero) & box.size : null;
+    setState(() { busy = true; exportStatus = null; });
+    try {
+      final temp = await getTemporaryDirectory();
+      final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(RegExp(r'[:.]'), '-');
+      final file = File('${temp.path}/MULTIPNEUS-diagnostico-leitura-$stamp.json');
+      await file.writeAsString(
+        const JsonEncoder.withIndent(' ').convert(trace.toJson(rows: current.referenceRows)),
+        flush: true);
+      final shared = await SharePlus.instance.share(ShareParams(
+        files: [XFile(file.path, mimeType: 'application/json')],
+        sharePositionOrigin: origin,
+      ));
+      if (mounted) {
+        setState(() => exportStatus = shared.status == ShareResultStatus.dismissed
+          ? 'Partilha cancelada.' : 'Diagnóstico preparado para partilha.');
+      }
+    } catch (_) {
+      if (mounted) setState(() => exportStatus = 'Não foi possível exportar o diagnóstico.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   @override
   void initState() {
@@ -395,8 +445,26 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                     label: const Text('Repetir leitura'),
                   ),
                   ExpansionTile(
-                    title: const Text('Texto bruto (diagnóstico)'),
-                    children: [SelectableText(current.raw.trim().isEmpty ? 'Sem texto.' : current.raw)],
+                    key: const Key('technical-diagnostics'),
+                    title: const Text('Diagnóstico técnico'),
+                    children: [
+                      if (current.trace != null) ...[
+                        const Text('Registo local da leitura para assistência: texto reconhecido, '
+                          'posições e tempos. Não inclui a fotografia.'),
+                        const SizedBox(height: 8),
+                        Builder(builder: (buttonContext) => OutlinedButton.icon(
+                          key: const Key('export-ocr-trace'),
+                          onPressed: busy ? null : () => _exportTrace(buttonContext, current),
+                          icon: const Icon(Icons.ios_share),
+                          label: const Text('Exportar diagnóstico da leitura'),
+                        )),
+                        if (exportStatus != null) Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(exportStatus!)),
+                        const SizedBox(height: 12),
+                      ],
+                      SelectableText(current.raw.trim().isEmpty ? 'Sem texto.' : current.raw),
+                    ],
                   ),
                 ],
               ],
@@ -428,7 +496,8 @@ class _ReadSummary extends StatelessWidget {
             Text('Leitura automática', style: Theme.of(context).textTheme.titleMedium),
             Text('${total.clear} campos sem avisos de leitura'),
             Text('${total.uncertain} campos duvidosos'),
-            Text('${total.missing} campos sem leitura ou vazios na origem'),
+            if (total.empty > 0) Text('${total.empty} campos vazios na fotografia'),
+            if (total.unread > 0) Text('${total.unread} campos não lidos'),
             const SizedBox(height: 8),
             if (front.total > 0) _line('Dianteiro', front),
             if (priority.total > 0) _line('Dianteiro prioritário', priority),
@@ -443,8 +512,9 @@ class _ReadSummary extends StatelessWidget {
 
   Widget _line(String name, ReferenceReadCounts counts) => Padding(
     padding: const EdgeInsets.only(top: 4),
-    child: Text('$name: ${counts.clear}/${counts.total} sem avisos · '
-      '${counts.uncertain} duvidosos · ${counts.missing} sem leitura/vazios'),
+    child: Text('$name: ${counts.clear}/${counts.applicable} sem avisos · '
+      '${counts.uncertain} duvidosos · ${counts.unread} não lidos'
+      '${counts.empty > 0 ? ' · ${counts.empty} vazios' : ''}'),
   );
 }
 
@@ -461,7 +531,9 @@ class _ReferenceTables extends StatelessWidget {
         Text('Tabela CORGHI · Referências', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text('$found de ${rows.length} linhas com candidatos. ${result.bluePass ? 'Contraste azul processado.' : 'Apenas leitura original.'}'),
-        const Text('— = não identificado ou não aplicável. Conflito = leituras divergentes. Nenhum valor está confirmado.'),
+        const Text('— = sem leitura. Conflito = leituras divergentes. Nenhum valor está confirmado.'),
+        if (result.diagnostics['Células'] != null)
+          Text(result.diagnostics['Células']!, style: Theme.of(context).textTheme.bodySmall),
         for (final axle in ['Dianteiro', 'Traseiro']) ...[
           const SizedBox(height: 16),
           Text('Eixo $axle', style: Theme.of(context).textTheme.titleMedium),
@@ -495,7 +567,9 @@ class _ReferenceTables extends StatelessWidget {
     width: 120,
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(name, style: const TextStyle(fontSize: 12)),
-      Text(cell.display, style: const TextStyle(fontWeight: FontWeight.w600)),
+      Text(cell.emptyAtSource ? 'Vazio' : cell.display,
+        style: const TextStyle(fontWeight: FontWeight.w600)),
+      if (cell.inkContradiction) const Text('Sem texto na fotografia', style: TextStyle(fontSize: 11, color: Color(0xFF9A5200))),
       if (cell.conflict) Text(cell.candidates.join(' / '), style: const TextStyle(fontSize: 11)),
       if (!cell.conflict && cell.needsSignReview) const Text('Sinal a confirmar', style: TextStyle(fontSize: 11, color: Color(0xFF9A5200))),
       if (!cell.conflict && cell.needsFormatReview) const Text('Formato a confirmar', style: TextStyle(fontSize: 11, color: Color(0xFF9A5200))),

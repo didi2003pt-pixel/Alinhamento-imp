@@ -4,6 +4,7 @@ import 'storage.dart';
 import 'capture.dart';
 import 'reference_library.dart';
 import 'test_backup_page.dart';
+import 'app_info.dart';
 
 const brand = Color(0xFFB91C24);
 const ink = Color(0xFF20242B);
@@ -245,7 +246,7 @@ class _WorkspaceState extends State<Workspace> {
           const Panel(child: Row(children: [
             Icon(Icons.info_outline, color: muted),
             SizedBox(width: 12),
-            Expanded(child: Text('Versão 0.3.0-pilot.1 (18) · Preparação do piloto')),
+            Expanded(child: Text('Versão $appVersion ($appBuild) · Preparação do piloto')),
           ])),
         ],
       );
