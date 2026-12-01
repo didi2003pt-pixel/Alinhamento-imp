@@ -133,9 +133,17 @@ jobs:
               "${tools}apksigner" verify --print-certs "$apk"
             } >> dist/SIGNATURE.txt
           done
-          signers="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/SIGNATURE.txt | sort -u)"
-          if [[ "$(echo "$signers" | wc -l)" -ne 1 ]]; then
-            echo "Os dois APK têm assinaturas diferentes." >&2
+          # Public information (certificate subject and digests); printed so
+          # the log itself proves which certificate signed each APK.
+          cat dist/SIGNATURE.txt
+          digests="$(grep -i 'certificate SHA-256 digest:' dist/SIGNATURE.txt | sed 's/.*digest: *//' | tr 'A-F' 'a-f')"
+          if [[ "$(echo "$digests" | grep -c .)" -ne 2 ]]; then
+            echo "Não foi possível ler um certificado por APK." >&2
+            exit 1
+          fi
+          signers="$(echo "$digests" | sort -u)"
+          if [[ ! "$signers" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Os dois APK têm assinaturas diferentes ou ilegíveis." >&2
             exit 1
           fi
           echo "SIGNER_SHA256=$signers" >> "$GITHUB_ENV"
