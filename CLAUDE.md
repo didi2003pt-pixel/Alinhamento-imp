@@ -111,7 +111,7 @@ Testes com caixas OCR simuladas verificam a lógica e **não** provam precisão 
 
 - Linha de desenvolvimento: esta branch, a partir de `integracao-piloto-ocr-relatorios@286c673`, com os docs de `main` e as etapas 09A e 09B.
 - 0.3.0-pilot.2+19 instalada e testada no telemóvel: prioritário 14/15 sem avisos. 0.3.0-pilot.3+20 compilada em release; o efeito no telemóvel está por medir.
-- Assinatura de teste: identidade estável registada (`1B:78:CE:74…44:B7:03:35`). A migração única da app instalada segue `docs/MIGRACAO-ASSINATURA-TESTE.md`.
+- Assinatura de teste: identidade estável registada (`1B:78:CE:74…44:B7:03:35`). Primeiro build estável: run 46858033950 (`027c8cb`, 0.3.0-pilot.3+21), com o código OCR igual ao validado no emulador. A migração única da app instalada segue `docs/MIGRACAO-ASSINATURA-TESTE.md`.
 - Por validar fisicamente: restauro, impressão real, modo avião completo, atualização sobre a instalação existente, iOS (nunca compilado), build release no telemóvel.
 - Não desinstalar a app da oficina para resolver conflitos de assinatura sem exportar a cópia de teste e confirmar o ficheiro fora da app (plano de migração em `docs/ETAPA-09B-GEOMETRIA-REPRODUCAO.md`).
 
