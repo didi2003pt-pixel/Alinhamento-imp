@@ -49,14 +49,35 @@ jobs:
           echo "::add-mask::$password"
           keystore="$RUNNER_TEMP/multipneus-teste.p12"
           if [[ "$HAS_TEST_SEED" == true ]]; then
-            # Stable test identity derived from the secret; checked against
-            # scripts/android-test-signing-cert.pem.
+            # Stable test identity derived from the secret. Only the public
+            # certificate is ever written to the log; the seed is masked by
+            # GitHub and never printed by the script.
             python3 -m pip install --quiet cryptography==44.0.0
-            MULTIPNEUS_TEST_KEYSTORE_PASSWORD="$password" python3 scripts/test_signing.py keystore "$keystore"
-            echo "SIGNING_KIND=estavel" >> "$GITHUB_ENV"
+            if MULTIPNEUS_TEST_KEYSTORE_PASSWORD="$password" python3 scripts/test_signing.py keystore "$keystore"; then
+              echo "SIGNING_KIND=estavel" >> "$GITHUB_ENV"
+            else
+              # Registration of a new identity: no APK is produced. The public
+              # certificate must be reviewed and committed deliberately to
+              # scripts/android-test-signing-cert.pem.
+              certificate="$RUNNER_TEMP/novo-certificado-teste.pem"
+              python3 scripts/test_signing.py enrol "$certificate"
+              {
+                echo "### Nova identidade de teste por registar"
+                echo ""
+                echo "O segredo MULTIPNEUS_TEST_SIGNING_SEED não corresponde ao certificado registado no repositório. Nenhum APK foi produzido."
+                echo "Certificado público (sem dados secretos) para registar em scripts/android-test-signing-cert.pem:"
+                echo ""
+                echo '```'
+                cat "$certificate"
+                echo '```'
+                echo ""
+                echo "SHA-256: $(openssl x509 -in "$certificate" -noout -fingerprint -sha256 | sed 's/.*=//')"
+              } | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
           else
-            # No secret: a throwaway key for this run only, like the former
-            # debug key. Updates over other builds will be refused.
+            # No secret: a throwaway key for this run only. Updates over
+            # other builds will be refused.
             keytool -genkeypair -alias multipneus-teste -keyalg EC -groupname secp256r1 \
               -validity 30 -dname "CN=MULTIPNEUS TESTE TEMPORARIO" -storetype pkcs12 \
               -keystore "$keystore" -storepass "$password" -keypass "$password" >/dev/null
@@ -124,7 +145,10 @@ jobs:
           cp "$RUNNER_TEMP/app.apk" "$main"
           cp "$RUNNER_TEMP/verificacao.apk" "$verification"
           tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
-          expected="$(openssl x509 -in scripts/android-test-signing-cert.pem -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')"
+          expected="(nenhum certificado registado)"
+          if [[ -f scripts/android-test-signing-cert.pem ]]; then
+            expected="$(openssl x509 -in scripts/android-test-signing-cert.pem -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')"
+          fi
           : > dist/SIGNATURE.txt
           for apk in "$main" "$verification"; do
             {

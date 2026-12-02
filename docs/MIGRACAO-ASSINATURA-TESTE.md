@@ -1,6 +1,6 @@
 # Migração para a assinatura de teste estável
 
-Uma única vez. As versões até à 0.3.0-pilot.2 foram assinadas com chaves de depuração temporárias. A partir da 0.3.0-pilot.3+21, os APKs de teste usam o certificado estável `7A:C8:BA:E7:…:38:64:B6`. O Android recusa instalar por cima de uma app assinada com outra chave, por isso a versão atual tem de ser desinstalada uma vez. Desinstalar apaga os dados da app; este procedimento garante que existe uma cópia **verificada** antes disso.
+Uma única vez. As versões até à 0.3.0-pilot.2 foram assinadas com chaves de depuração temporárias. Os APKs de teste passam a usar o certificado estável registado em `scripts/android-test-signing-cert.pem` (registo: `docs/ASSINATURA-TESTE.md`). A migração só começa depois de o resumo do build mostrar «ESTÁVEL de teste». O Android recusa instalar por cima de uma app assinada com outra chave, por isso a versão atual tem de ser desinstalada uma vez. Desinstalar apaga os dados da app; este procedimento garante que existe uma cópia **verificada** antes disso.
 
 ## Ficheiros do artefacto
 

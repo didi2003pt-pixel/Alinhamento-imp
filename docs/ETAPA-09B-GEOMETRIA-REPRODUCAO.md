@@ -90,7 +90,7 @@ O emulador corre a app em modo debug (JIT) com CPU x86 emulada. Os tempos medido
 
 ## 6. Assinatura de teste estável
 
-- A chave privada EC P-256 é derivada no CI do segredo `MULTIPNEUS_TEST_SIGNING_SEED`. O certificado público está em `scripts/android-test-signing-cert.pem` e tem o SHA-256 `7A:C8:BA:E7:0C:95:22:37:8B:FD:30:FD:35:7E:71:CE:56:ED:00:98:7F:0B:01:56:02:D8:A7:9D:B4:38:64:B6`.
+- A chave privada EC P-256 é derivada no CI do segredo `MULTIPNEUS_TEST_SIGNING_SEED`. Só o certificado público fica em `scripts/android-test-signing-cert.pem`. A primeira identidade (`7A:C8:BA:E7…`) foi retirada a 02/12/2026, antes de qualquer uso, porque a semente foi exposta. A nova identidade é gerada pelo responsável e registada pelo CI (`docs/ASSINATURA-TESTE.md`).
 - O proxy desta sessão não permite criar segredos do Actions. O segredo tem de ser criado pelo responsável (uma vez).
 - Sem o segredo, cada build usa uma chave temporária.
 - Produção: separada, criada pela MULTIPNEUS, fora do repositório.
