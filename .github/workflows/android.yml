@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 30
     env:
       HAS_TEST_SEED: ${{ secrets.MULTIPNEUS_TEST_SIGNING_SEED != '' }}
+      # Presence only (true/false), never the value: a Variable is not secret.
+      SEED_AS_VARIABLE: ${{ vars.MULTIPNEUS_TEST_SIGNING_SEED != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -45,6 +47,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          {
+            echo "### Diagnóstico da semente (presença apenas, nunca o valor)"
+            if [[ "$HAS_TEST_SEED" == true ]]; then
+              echo "- Repository secret MULTIPNEUS_TEST_SIGNING_SEED: presente"
+            else
+              echo "- Repository secret MULTIPNEUS_TEST_SIGNING_SEED: AUSENTE neste repositório"
+            fi
+            if [[ "$SEED_AS_VARIABLE" == true ]]; then
+              echo "- ATENÇÃO: existe uma Variable com o mesmo nome. As variáveis não são secretas: apagar e gerar uma semente nova."
+            else
+              echo "- Variable com o mesmo nome: ausente"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
           password="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
           echo "::add-mask::$password"
           keystore="$RUNNER_TEMP/multipneus-teste.p12"
