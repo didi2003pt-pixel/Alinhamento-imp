@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:image_picker/image_picker.dart';
 import 'storage.dart';
 import 'capture.dart';
+import 'ocr.dart';
 import 'reference_library.dart';
 import 'test_backup_page.dart';
 import 'app_info.dart';
+import 'workshop_profile.dart';
 
 const brand = Color(0xFFB91C24);
 const ink = Color(0xFF20242B);
@@ -17,9 +20,12 @@ void main() {
 }
 
 class AlignmentApp extends StatelessWidget {
-  const AlignmentApp({super.key, required this.loadStorage, this.captureService});
+  const AlignmentApp({super.key, required this.loadStorage, this.captureService,
+      this.loadReports, this.workshop});
   final Future<StorageStatus> Function() loadStorage;
   final CaptureService? captureService;
+  final Future<List<ArchivedReference>> Function()? loadReports;
+  final WorkshopProfile? workshop;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -32,7 +38,6 @@ class AlignmentApp extends StatelessWidget {
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(seedColor: brand),
           scaffoldBackgroundColor: background,
-          fontFamily: null,
           textTheme: const TextTheme(
             headlineMedium: TextStyle(fontWeight: FontWeight.w800, color: ink),
             titleLarge: TextStyle(fontWeight: FontWeight.w700, color: ink),
@@ -43,35 +48,85 @@ class AlignmentApp extends StatelessWidget {
             indicatorColor: Color(0xFFFBE4E5),
           ),
         ),
-        home: Workspace(loadStorage: loadStorage, captureService: captureService),
+        home: Workspace(loadStorage: loadStorage, captureService: captureService,
+          loadReports: loadReports, workshop: workshop),
       );
 }
 
 class Workspace extends StatefulWidget {
-  const Workspace({super.key, required this.loadStorage, this.captureService});
+  const Workspace({super.key, required this.loadStorage, this.captureService,
+      this.loadReports, this.workshop});
   final Future<StorageStatus> Function() loadStorage;
   final CaptureService? captureService;
+  final Future<List<ArchivedReference>> Function()? loadReports;
+  final WorkshopProfile? workshop;
   @override
   State<Workspace> createState() => _WorkspaceState();
 }
 
+/// Two places only: a new report (photograph or import) and the documents
+/// already produced. Settings and technical tools are secondary.
 class _WorkspaceState extends State<Workspace> {
   int tab = 0;
   late final CaptureService captureService;
   late Future<StorageStatus> storage;
+  late Future<List<ArchivedReference>> reports;
+  bool busy = false;
+  String? message;
+
   @override
   void initState() {
     super.initState();
-    storage = widget.loadStorage();
+    storage = _loadStorage();
+    reports = _loadReports();
     captureService = widget.captureService ?? LocalCaptureService();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _recover());
   }
 
-  void navigate(int index) => setState(() => tab = index);
+  /// The storage card shows the failure; until it is opened the error must
+  /// not surface as an unhandled asynchronous error.
+  Future<StorageStatus> _loadStorage() {
+    final future = widget.loadStorage();
+    future.ignore();
+    return future;
+  }
+
+  Future<List<ArchivedReference>> _loadReports() =>
+      (widget.loadReports ?? loadArchivedReferences)();
+
   void retry() {
-    final next = widget.loadStorage();
+    final nextStorage = _loadStorage();
+    final nextReports = _loadReports();
     setState(() {
-      storage = next;
+      storage = nextStorage;
+      reports = nextReports;
     });
+  }
+
+  /// Android may restart the app while the camera is open; the photograph
+  /// taken is then recovered and read as usual.
+  Future<void> _recover() async {
+    try {
+      final image = await captureService.recover();
+      if (image == null || !mounted) return;
+      final file = await captureService.save(image);
+      retry();
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => OcrReviewPage(photo: file)));
+      if (mounted) retry();
+    } catch (_) {
+      // Nothing to recover, or the recovered image is unusable.
+    }
+  }
+
+  Future<void> _capture(ImageSource source) async {
+    if (busy) return;
+    setState(() { busy = true; message = null; });
+    final error = await captureAndOpen(context, captureService, source, onStored: retry);
+    if (!mounted) return;
+    setState(() { busy = false; message = error; });
+    retry();
   }
 
   @override
@@ -95,8 +150,14 @@ class _WorkspaceState extends State<Workspace> {
           ),
           actions: [
             IconButton(
-              tooltip: 'Abrir definições',
-              onPressed: () => navigate(3),
+              key: const Key('open-settings'),
+              tooltip: 'Definições',
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SettingsPage(storage: storage, onRetry: retry,
+                    workshop: widget.workshop ?? WorkshopProfile())));
+                if (mounted) retry();
+              },
               icon: const Icon(Icons.settings_outlined),
             ),
             const SizedBox(width: 8),
@@ -104,174 +165,230 @@ class _WorkspaceState extends State<Workspace> {
         ),
         body: SafeArea(
           top: false,
-          child: FutureBuilder<StorageStatus>(
-            future: storage,
-            builder: (context, snapshot) {
-              final status = snapshot.data;
-              final failed = snapshot.hasError;
-              final Widget page = switch (tab) {
-                0 => _home(status, failed),
-                1 => _capture(),
-                2 => _documents(status, failed),
-                _ => _settings(status, failed),
-              };
-              return Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: ListView(
-                    key: PageStorageKey('page-$tab'),
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                    children: [page],
-                  ),
-                ),
-              );
-            },
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: ListView(
+                key: PageStorageKey('page-$tab'),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                children: [tab == 0 ? _home() : _documents()],
+              ),
+            ),
           ),
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: tab,
-          onDestinationSelected: navigate,
+          onDestinationSelected: (index) => setState(() => tab = index),
           destinations: const [
             NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home, color: brand), label: 'Início'),
-            NavigationDestination(icon: Icon(Icons.camera_alt_outlined), selectedIcon: Icon(Icons.camera_alt, color: brand), label: 'Capturar'),
             NavigationDestination(icon: Icon(Icons.folder_open_outlined), selectedIcon: Icon(Icons.folder, color: brand), label: 'Documentos'),
-            NavigationDestination(icon: Icon(Icons.tune), selectedIcon: Icon(Icons.tune, color: brand), label: 'Definições'),
           ],
         ),
       );
 
-  Widget _home(StorageStatus? status, bool failed) => Column(
+  Widget _home() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeading('Área de trabalho', 'Gestão de relatórios de alinhamento'),
+          const SectionHeading('Novo relatório', 'Fotografe o ecrã do alinhador CORGHI.'),
           const SizedBox(height: 22),
-          Material(
-            color: brand,
-            borderRadius: BorderRadius.circular(22),
-            child: InkWell(
-              key: const Key('new-report'),
-              borderRadius: BorderRadius.circular(22),
-              onTap: () => navigate(1),
-              child: const Padding(
-                padding: EdgeInsets.all(22),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Icon(Icons.camera_alt_outlined, color: Colors.white, size: 38),
-                      Spacer(),
-                      Icon(Icons.arrow_outward, color: Colors.white),
-                    ]),
-                    SizedBox(height: 24),
-                    Text('Novo alinhamento', style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800)),
-                    SizedBox(height: 5),
-                    Text('Fotografar resultados e gerar relatório PDF.', style: TextStyle(color: Colors.white, fontSize: 15)),
-                  ],
-                ),
-              ),
-            ),
+          FilledButton.icon(
+            key: const Key('new-report'),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+            onPressed: busy ? null : () => _capture(ImageSource.camera),
+            icon: const Icon(Icons.camera_alt_outlined, size: 30),
+            label: const Text('Fotografar ecrã', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('import-photo'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(60),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+            onPressed: busy ? null : () => _capture(ImageSource.gallery),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Importar fotografia', style: TextStyle(fontSize: 17)),
+          ),
+          const SizedBox(height: 10),
+          const Text('Enquadre o ecrã inteiro, de frente e sem reflexos.',
+            textAlign: TextAlign.center, style: TextStyle(color: muted)),
+          if (busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+          if (message != null)
+            Padding(padding: const EdgeInsets.only(top: 12),
+              child: Text(message!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+          const SizedBox(height: 28),
           Row(children: [
-            Expanded(child: Metric(label: 'Hoje', value: status?.today.toString() ?? '—', icon: Icons.today_outlined)),
-            const SizedBox(width: 12),
-            Expanded(child: Metric(label: 'Total', value: status?.total.toString() ?? '—', icon: Icons.description_outlined)),
+            Expanded(child: Text('Relatórios recentes', style: Theme.of(context).textTheme.titleLarge)),
+            TextButton(onPressed: () => setState(() => tab = 1), child: const Text('Ver todos')),
           ]),
-          const SizedBox(height: 24),
-          Row(children: [
-            Expanded(child: Text('Documentos recentes', style: Theme.of(context).textTheme.titleLarge)),
-            TextButton(onPressed: () => navigate(2), child: const Text('Ver todos')),
-          ]),
-          const SizedBox(height: 8),
-          _documentState(status, failed),
-          const SizedBox(height: 16),
-          _storageCard(status, failed),
+          const SizedBox(height: 4),
+          _recent(),
         ],
       );
 
-  Widget _capture() => CapturePage(
-        service: captureService,
-        onStorageChanged: retry,
-        onBack: () => navigate(0),
+  Widget _recent() => FutureBuilder<List<ArchivedReference>>(
+        future: reports,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+          }
+          final entries = snapshot.data ?? const <ArchivedReference>[];
+          if (snapshot.hasError || entries.isEmpty) {
+            return const Panel(child: Text('Ainda não existem relatórios.', textAlign: TextAlign.center,
+              style: TextStyle(color: muted)));
+          }
+          return Column(children: [
+            for (final entry in entries.take(3))
+              Card(child: ListTile(
+                leading: const Icon(Icons.picture_as_pdf_outlined, color: brand),
+                title: Text(entry.identity.isEmpty ? 'Relatório'
+                  : [entry.identity.plate, entry.identity.vehicle].where((s) => s.isNotEmpty).join(' · ')),
+                subtitle: Text(entry.label),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => ArchivedPdfPage(file: entry.file, entry: entry))),
+              )),
+          ]);
+        },
       );
 
-  Widget _documents(StorageStatus? status, bool failed) => Column(
+  Widget _documents() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeading('Biblioteca de documentos', 'Relatórios PDF guardados neste dispositivo.'),
+          const SectionHeading('Documentos', 'Relatórios e fotografias guardados neste dispositivo.'),
           const SizedBox(height: 22),
           FilledButton.icon(
+            key: const Key('open-reports'),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
             onPressed: () async {
               await Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const ReferenceLibraryPage(),
-              ));
+                builder: (_) => ReferenceLibraryPage(load: widget.loadReports)));
               if (mounted) retry();
             },
             icon: const Icon(Icons.picture_as_pdf_outlined),
-            label: const Text('Consultar PDFs de teste'),
+            label: const Text('Relatórios guardados'),
           ),
-          const SizedBox(height: 12),
-          _documentState(status, failed),
-          const SizedBox(height: 16),
-          _storageCard(status, failed),
-        ],
-      );
-
-  Widget _settings(StorageStatus? status, bool failed) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionHeading('Definições', 'Armazenamento e informação da aplicação.'),
-          const SizedBox(height: 22),
-          _storageCard(status, failed),
-          const SizedBox(height: 12),
-          const Panel(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Privacidade', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-              SizedBox(height: 8),
-              Text('A aplicação não comunica com a máquina CORGHI. Nesta versão não envia dados para servidores.'),
-              SizedBox(height: 12),
-              Text('Exportação e restauro de arquivos de teste disponíveis nesta versão experimental. Não utilizar para dados reais de clientes nesta fase.', style: TextStyle(color: muted)),
-            ],
-          )),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const TestBackupPage(),
-            )),
-            icon: const Icon(Icons.archive_outlined),
-            label: const Text('Cópias de segurança de teste'),
+            key: const Key('open-photos'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => SavedCapturesPage(service: captureService, onStorageChanged: retry)));
+              if (mounted) retry();
+            },
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Fotografias guardadas'),
           ),
-          const SizedBox(height: 12),
-          const Panel(child: Row(children: [
-            Icon(Icons.info_outline, color: muted),
-            SizedBox(width: 12),
-            Expanded(child: Text('Versão $appVersion ($appBuild) · Preparação do piloto')),
-          ])),
+          const SizedBox(height: 16),
+          StorageCard(storage: storage, onRetry: retry),
         ],
       );
+}
 
-  Widget _documentState(StorageStatus? status, bool failed) {
-    if (failed) {
-      return Panel(child: Column(children: [
-        const Text('Não foi possível abrir o armazenamento local.'),
-        TextButton(onPressed: retry, child: const Text('Tentar novamente')),
-      ]));
-    }
-    if (status == null) {
-      return const Panel(child: Center(child: CircularProgressIndicator()));
-    }
-    return Panel(child: Column(children: [
-      const Icon(Icons.folder_open_outlined, size: 38, color: muted),
-      const SizedBox(height: 10),
-      Text(status.total == 0 ? 'Ainda não existem relatórios' : '${status.total} relatórios guardados',
-        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16), textAlign: TextAlign.center),
-      const SizedBox(height: 6),
-      const Text('Os PDFs de referências de teste estão separados dos relatórios de clientes.', textAlign: TextAlign.center, style: TextStyle(color: muted)),
-    ]));
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key, required this.storage, required this.onRetry, required this.workshop});
+  final Future<StorageStatus> storage;
+  final VoidCallback onRetry;
+  final WorkshopProfile workshop;
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final workshopText = TextEditingController();
+  String? saved;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.workshop.load().then((lines) {
+      if (mounted) workshopText.text = lines.join('\n');
+    });
   }
 
-  Widget _storageCard(StorageStatus? status, bool failed) => Panel(
+  @override
+  void dispose() {
+    workshopText.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    try {
+      await widget.workshop.save(workshopText.text);
+      if (mounted) setState(() => saved = 'Dados da oficina guardados.');
+    } catch (_) {
+      if (mounted) setState(() => saved = 'Não foi possível guardar.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Definições')),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Panel(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Dados da oficina', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+            const SizedBox(height: 6),
+            const Text('Opcional. Até 4 linhas (morada, telefone, e-mail) impressas no cabeçalho dos relatórios.',
+              style: TextStyle(color: muted)),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('workshop-lines'),
+              controller: workshopText,
+              minLines: 2, maxLines: WorkshopProfile.maxLines,
+              decoration: const InputDecoration(border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: _save, child: const Text('Guardar')),
+            if (saved != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(saved!)),
+          ],
+        )),
+        const SizedBox(height: 12),
+        StorageCard(storage: widget.storage, onRetry: widget.onRetry),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const TestBackupPage(),
+          )),
+          icon: const Icon(Icons.archive_outlined),
+          label: const Text('Cópias de segurança'),
+        ),
+        const SizedBox(height: 12),
+        const Panel(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Privacidade', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+            SizedBox(height: 8),
+            Text('A aplicação não comunica com a máquina CORGHI e não envia dados para servidores. '
+              'Tudo fica neste dispositivo.'),
+          ],
+        )),
+        const SizedBox(height: 12),
+        Panel(child: Row(children: [
+          const Icon(Icons.info_outline, color: muted),
+          const SizedBox(width: 12),
+          Expanded(child: Text('Versão $appVersion ($appBuild)${pilotRelease ? ' · piloto' : ''}')),
+        ])),
+      ],
+    ),
+  );
+}
+
+class StorageCard extends StatelessWidget {
+  const StorageCard({super.key, required this.storage, required this.onRetry});
+  final Future<StorageStatus> storage;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<StorageStatus>(
+    future: storage,
+    builder: (context, snapshot) {
+      final status = snapshot.data;
+      final failed = snapshot.hasError;
+      return Panel(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -282,13 +399,16 @@ class _WorkspaceState extends State<Workspace> {
               children: [
                 const Text('Armazenamento local', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text(failed ? 'Indisponível' : status == null ? 'A preparar…' : '${formatBytes(status.documentBytes)} em documentos e fotografias', style: const TextStyle(color: muted)),
-                if (failed) TextButton(onPressed: retry, child: const Text('Tentar novamente')),
+                Text(failed ? 'Não foi possível abrir o armazenamento local.' : status == null ? 'A preparar…'
+                  : '${formatBytes(status.documentBytes)} em documentos e fotografias', style: const TextStyle(color: muted)),
+                if (failed) TextButton(onPressed: onRetry, child: const Text('Tentar novamente')),
               ],
             )),
           ],
         ),
       );
+    },
+  );
 }
 
 String formatBytes(int bytes) {
@@ -324,24 +444,5 @@ class Panel extends StatelessWidget {
           border: Border.all(color: const Color(0xFFE6E8EB)),
         ),
         child: child,
-      );
-}
-
-class Metric extends StatelessWidget {
-  const Metric({super.key, required this.label, required this.value, required this.icon});
-  final String label;
-  final String value;
-  final IconData icon;
-  @override
-  Widget build(BuildContext context) => Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: muted),
-            const SizedBox(height: 10),
-            Text(value, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: ink)),
-            Text('$label · Relatórios', style: const TextStyle(color: muted, fontSize: 12)),
-          ],
-        ),
       );
 }

@@ -60,6 +60,24 @@ capture.dart ─► OnDeviceOcr.read (ocr.dart)
 ReferenceReadCounts / ReferencePdf (A4, uma página) / arquivo local / partilha / impressão
 ```
 
+## Fluxo do operador e documento (etapa 10)
+
+```
+main.dart  Início: «Fotografar ecrã» / «Importar fotografia» · Documentos · engrenagem (Definições)
+  OcrReviewPage (ocr.dart): leitura ─► ReportValuesView (mesmos valores do PDF) ─► «Gerar relatório»
+    menu ⋮: Corrigir valores (opcional) · Ver fotografia · Repetir leitura · Diagnóstico técnico
+  ReportPage (report_page.dart): fotografia endireitada (screen_photo.dart, isolate) ─► PDF ─► arquivo
+    ─► PdfReportView: «Imprimir» / «Partilhar»
+report_values.dart  ReportContent.fromRows: modelo único de apresentação (valor, a confirmar, não lido, vazio)
+reference_pdf.dart  preview: pág. 1 tabela; pág. 2 opcional com a fotografia · photoOnly: ecrãs ainda não interpretados
+workshop_profile.dart  dados da oficina (até 4 linhas, ficheiro local)
+```
+
+- O título do documento diz sempre «Valores de referência de alinhamento · Especificação do fabricante». Nunca se apresenta como medição do veículo.
+- No PDF: `*` + fundo âmbar = valor a confirmar; «Não lido» = não reconhecido (pode estar vazio no ecrã; a legenda nunca afirma que há valor); `-` = vazio comprovado ou ausência confirmada. Linhas inteiramente vazias na fotografia são omitidas.
+- Recorte da fotografia: só no ecrã de referências, ancorado nos rótulos e números lidos (≥ 6). Ecrãs ainda não interpretados mantêm a fotografia inteira, porque um recorte ao texto pode cortar mostradores sem texto. Os píxeis só são orientados, recortados, rodados e redimensionados; nunca editados.
+- `pilotRelease` (app_info.dart) imprime «Versão piloto» no rodapé. Passa a `false` na versão do proprietário.
+
 O motor de relatórios de medições (`domain/measurement.dart`, `report/report_pdf.dart`) é experimental e não está ligado ao OCR.
 
 ## Regras de evidência do OCR (`ReferenceCell`)
@@ -107,9 +125,10 @@ Testes com caixas OCR simuladas verificam a lógica e **não** provam precisão 
 - PDF numa página A4, sem `N/A` estruturais, legível a preto e branco.
 - Geração automática sem correções obrigatórias.
 
-## Estado (01/12/2026)
+## Estado (02/12/2026)
 
-- Linha de desenvolvimento: esta branch, a partir de `integracao-piloto-ocr-relatorios@286c673`, com os docs de `main` e as etapas 09A e 09B.
+- Linha de desenvolvimento: esta branch, a partir de `integracao-piloto-ocr-relatorios@286c673`, com os docs de `main` e as etapas 09A, 09B e 10.
+- 0.4.0-pilot.1+22 (etapa 10): interface de três ações, PDF comercial, fotografia endireitada; OCR inalterado (`docs/ETAPA-10-ENTREGA-OPERACIONAL.md`). Substitui a 0.3.0-pilot.3 para a validação física, porque a leitura é a mesma.
 - 0.3.0-pilot.2+19 instalada e testada no telemóvel: prioritário 14/15 sem avisos. 0.3.0-pilot.3+20 compilada em release; o efeito no telemóvel está por medir.
 - Assinatura de teste: identidade estável registada (`1B:78:CE:74…44:B7:03:35`). Primeiro build estável: run 46858033950 (`027c8cb`, 0.3.0-pilot.3+21), com o código OCR igual ao validado no emulador. A migração única da app instalada segue `docs/MIGRACAO-ASSINATURA-TESTE.md`.
 - Por validar fisicamente: restauro, impressão real, modo avião completo, atualização sobre a instalação existente, iOS (nunca compilado), build release no telemóvel.

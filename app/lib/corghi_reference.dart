@@ -328,6 +328,11 @@ bool _starts(String text, String name) {
   return n == expected || n.startsWith('$expected ');
 }
 
+/// True for an axle heading or a parameter label of the reference table.
+bool isReferenceTableLabel(String text) =>
+    _starts(text, 'Eixo dianteiro') || _starts(text, 'Eixo traseiro') ||
+    [..._front, ..._rear].any((spec) => _starts(text, spec.label));
+
 OcrBox? _unique(Iterable<OcrBox> boxes) {
   final list = boxes.toList();
   return list.length == 1 ? list.single : null;

@@ -12,6 +12,10 @@ import 'reference_pdf.dart';
 import 'vehicle_identity.dart';
 import 'ocr_preprocess.dart';
 import 'ocr_trace.dart';
+import 'report_page.dart';
+import 'report_values.dart';
+import 'screen_photo.dart';
+import 'workshop_profile.dart';
 import 'app_info.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -42,7 +46,10 @@ ScreenKind classifyScreen(String raw) {
 
 class OcrResult {
   const OcrResult(this.raw, {this.referenceRows = const [], this.bluePass = false,
-      this.diagnostics = const {}, this.trace});
+      this.diagnostics = const {}, this.trace, this.screenCrop});
+
+  /// Table region and tilt in the photograph, for the printed screen photo.
+  final ScreenCrop? screenCrop;
   final Map<String, String> diagnostics;
   final List<ReferenceRow> referenceRows;
   final bool bluePass;
@@ -213,6 +220,8 @@ class OnDeviceOcr {
         ..original = originalPage
         ..timings['original'] = watch.elapsedMilliseconds;
       final kind = classifyScreen(result.text);
+      // Screens not interpreted yet keep the whole photograph: cropping to the
+      // recognised text could cut gauges or diagrams without text.
       if (kind != ScreenKind.reference) return OcrResult(result.text, trace: trace);
       OcrPage? bluePage;
       if (prepared != null) {
@@ -241,7 +250,8 @@ class OnDeviceOcr {
       }
       return OcrResult(result.text, referenceRows: outcome.rows,
         bluePass: bluePage != null, diagnostics: Map.unmodifiable(diagnostics),
-        trace: trace);
+        trace: trace,
+        screenCrop: prepared == null ? null : screenCropFor(originalPage, prepared.scale));
     } finally {
       try {
         await recognizer.close();
@@ -259,24 +269,296 @@ class OnDeviceOcr {
 }
 
 class OcrReviewPage extends StatefulWidget {
-  const OcrReviewPage({super.key, required this.photo, this.readText});
+  const OcrReviewPage({super.key, required this.photo, this.readText, this.workshop, this.loadDrafts});
   final File photo;
   final Future<OcrResult> Function(File)? readText;
+
+  /// Saved manual corrections for this photograph (optional).
+  final Future<Map<String, String?>> Function(File photo, List<ReferenceRow> rows)? loadDrafts;
+  final WorkshopProfile? workshop;
   @override
   State<OcrReviewPage> createState() => _OcrReviewPageState();
 }
 
+/// The operator's screen after a photograph: the values as they will be
+/// printed, optional vehicle identification and one action. Technical
+/// detail and manual correction stay in the menu.
 class _OcrReviewPageState extends State<OcrReviewPage> {
   final plate = TextEditingController();
   final vehicle = TextEditingController();
   VehicleIdentity get identity => VehicleIdentity.fromInput(plate.text, vehicle.text);
   OcrResult? result;
+  Map<String, String?> reviewed = const {};
   bool busy = false;
+  bool? attachPhoto;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _read();
+    });
+  }
+
+  @override
+  void dispose() {
+    plate.dispose();
+    vehicle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    if (busy) return;
+    setState(() { busy = true; error = null; result = null; attachPhoto = null; });
+    try {
+      final read = widget.readText ?? OnDeviceOcr().read;
+      final output = await read(widget.photo);
+      Map<String, String?> drafts = const {};
+      try {
+        drafts = await (widget.loadDrafts ?? _savedDrafts)(widget.photo, output.referenceRows);
+      } catch (_) {
+        // Manual corrections are optional; the automatic reading stands.
+      }
+      if (mounted) setState(() { result = output; reviewed = drafts; });
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Não foi possível ler esta fotografia. Fotografe de novo o ecrã inteiro, sem reflexos.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  static Future<Map<String, String?>> _savedDrafts(File photo, List<ReferenceRow> rows) =>
+      ReferenceDraftStore(photo).load(ReferenceDraftStore.keys(rows));
+
+  Future<void> _generate(OcrResult current, ReportContent? content) async {
+    if (busy) return;
+    final kind = current.kind == ScreenKind.reference && content != null
+        ? ReportKind.reference : ReportKind.photoOnly;
+    final attach = kind == ReportKind.photoOnly ||
+        (attachPhoto ?? (content!.needsCheck || content.hasUnread));
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ReportPage(
+        kind: kind, rows: current.referenceRows, reviewed: reviewed,
+        identity: identity, photo: widget.photo,
+        screenCrop: attach ? current.screenCrop : null, attachPhoto: attach,
+        workshop: widget.workshop ?? WorkshopProfile()),
+    ));
+  }
+
+  Future<void> _menu(String action, OcrResult? current) async {
+    switch (action) {
+      case 'corrigir':
+        if (current == null) return;
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => ReferenceReviewPage(photo: widget.photo, rows: current.referenceRows, identity: identity)));
+        try {
+          final drafts = await (widget.loadDrafts ?? _savedDrafts)(widget.photo, current.referenceRows);
+          if (mounted) setState(() => reviewed = drafts);
+        } catch (_) {
+          // Keep the previous corrections on screen.
+        }
+      case 'fotografia':
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Fotografia')),
+          body: InteractiveViewer(maxScale: 8, child: Center(child: Image.file(widget.photo,
+            errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')))),
+        )));
+      case 'repetir':
+        await _read();
+      case 'diagnostico':
+        if (current == null) return;
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => OcrDiagnosticsPage(result: current)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = result;
+    final reference = current != null && current.kind == ScreenKind.reference &&
+        ReferencePdf.canPreview(current.referenceRows, reviewed);
+    final content = reference ? ReportContent.fromRows(current.referenceRows, reviewed) : null;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Leitura'),
+        actions: [
+          PopupMenuButton<String>(
+            key: const Key('reading-menu'),
+            tooltip: 'Mais opções',
+            enabled: !busy,
+            onSelected: (action) => _menu(action, current),
+            itemBuilder: (_) => [
+              if (current != null && current.kind == ScreenKind.reference)
+                const PopupMenuItem(value: 'corrigir', child: Text('Corrigir valores')),
+              const PopupMenuItem(value: 'fotografia', child: Text('Ver fotografia')),
+              const PopupMenuItem(value: 'repetir', child: Text('Repetir leitura')),
+              if (current != null)
+                const PopupMenuItem(value: 'diagnostico', child: Text('Diagnóstico técnico')),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: current == null
+            ? _progress(context)
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  if (content != null) ...[
+                    Text('Valores de referência', style: Theme.of(context).textTheme.headlineSmall),
+                    const Text('Banco de dados CORGHI · especificação do fabricante',
+                      style: TextStyle(color: Color(0xFF6B7280))),
+                    const SizedBox(height: 12),
+                    if (content.needsCheck)
+                      const _Notice('Os valores com * devem ser confirmados no ecrã do alinhador.'),
+                    ReportValuesView(content: content),
+                  ] else ...[
+                    Text(current.kind == ScreenKind.empty
+                        ? 'Não foi detetado texto' : 'Ecrã ainda não lido automaticamente',
+                      style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 8),
+                    const Text('Pode gerar um documento com a fotografia do ecrã, endireitada e recortada, '
+                      'sem alterar os valores. Se a imagem estiver pouco nítida, fotografe de novo.'),
+                  ],
+                  const SizedBox(height: 16),
+                  _vehicleFields(),
+                  if (content != null)
+                    SwitchListTile(
+                      key: const Key('attach-photo'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Anexar fotografia do ecrã'),
+                      value: attachPhoto ?? (content.needsCheck || content.hasUnread),
+                      onChanged: busy ? null : (value) => setState(() => attachPhoto = value),
+                    ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    key: Key(content != null ? 'generate-reference-pdf' : 'generate-photo-pdf'),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                    onPressed: busy || current.kind == ScreenKind.empty ? null : () => _generate(current, content),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: Text(content != null ? 'Gerar relatório' : 'Gerar documento com a fotografia',
+                      style: const TextStyle(fontSize: 17)),
+                  ),
+                ],
+              ),
+      ))),
+    );
+  }
+
+  Widget _progress(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      if (error == null) ...[
+        const CircularProgressIndicator(),
+        const SizedBox(height: 16),
+        const Text('A ler os valores…', style: TextStyle(fontSize: 17)),
+      ] else ...[
+        Text(error!, textAlign: TextAlign.center,
+          style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 16)),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: busy ? null : _read, child: const Text('Tentar novamente')),
+      ],
+    ]),
+  );
+
+  Widget _vehicleFields() => Row(children: [
+    Expanded(child: TextField(controller: plate, enabled: !busy, maxLength: 24,
+      textCapitalization: TextCapitalization.characters,
+      decoration: const InputDecoration(labelText: 'Matrícula (opcional)', counterText: ''))),
+    const SizedBox(width: 12),
+    Expanded(child: TextField(controller: vehicle, enabled: !busy, maxLength: 80,
+      decoration: const InputDecoration(labelText: 'Veículo (opcional)', counterText: ''))),
+  ]);
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(color: const Color(0xFFFFF1DC), borderRadius: BorderRadius.circular(10)),
+    child: Text(text),
+  );
+}
+
+/// The printed table on screen: same rows, same marks, same order.
+class ReportValuesView extends StatelessWidget {
+  const ReportValuesView({super.key, required this.content});
+  final ReportContent content;
+
+  @override
+  Widget build(BuildContext context) {
+    const muted = Color(0xFF6B7280);
+    Widget cell(ReportValue v, {int flex = 2}) => Expanded(flex: flex, child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+      color: v.needsCheck ? const Color(0xFFFFF1DC) : null,
+      alignment: Alignment.center,
+      child: Text(switch (v.kind) {
+        ValueKind.empty => '-',
+        ValueKind.unread => 'Não lido',
+        _ => v.toString(),
+      }, style: TextStyle(
+        fontWeight: v.kind == ValueKind.value || v.needsCheck ? FontWeight.w700 : FontWeight.w400,
+        fontStyle: v.kind == ValueKind.unread ? FontStyle.italic : FontStyle.normal,
+        color: v.kind == ValueKind.value || v.needsCheck ? null : muted, fontSize: 13.5)),
+    ));
+    Widget header(String text, {int flex = 2, bool left = false}) => Expanded(flex: flex, child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: Text(text, textAlign: left ? TextAlign.left : TextAlign.center,
+        style: const TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
+    ));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final section in content.sections) ...[
+        Container(
+          color: const Color(0xFF1E2227),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text('EIXO ${section.axle.toUpperCase()}',
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, letterSpacing: 1)),
+        ),
+        Row(children: [
+          header('Parâmetro', flex: 3, left: true), header('Esq.'), header('Dir.'),
+          header('Tol. −'), header('Tol. +'),
+        ]),
+        for (final line in section.lines)
+          DecoratedBox(
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE3E5E8)))),
+            child: Row(children: [
+              Expanded(flex: 3, child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Text(line.label, style: const TextStyle(fontSize: 13.5)))),
+              if (line.global) cell(line.single, flex: 4) else ...[cell(line.left), cell(line.right)],
+              cell(line.toleranceMinus),
+              cell(line.tolerancePlus),
+            ]),
+          ),
+        const SizedBox(height: 14),
+      ],
+    ]);
+  }
+}
+
+/// Assistance and development only: read counts, every candidate with its
+/// pass, the raw text and the exportable trace. Not part of the daily flow.
+class OcrDiagnosticsPage extends StatefulWidget {
+  const OcrDiagnosticsPage({super.key, required this.result});
+  final OcrResult result;
+  @override
+  State<OcrDiagnosticsPage> createState() => _OcrDiagnosticsPageState();
+}
+
+class _OcrDiagnosticsPageState extends State<OcrDiagnosticsPage> {
+  bool busy = false;
   String? exportStatus;
 
   /// Operator-initiated only. Nothing is sent automatically.
-  Future<void> _exportTrace(BuildContext buttonContext, OcrResult current) async {
+  Future<void> _exportTrace(BuildContext buttonContext) async {
+    final current = widget.result;
     final trace = current.trace;
     if (busy || trace == null) return;
     final box = buttonContext.findRenderObject();
@@ -305,182 +587,36 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _read();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    plate.dispose();
-    vehicle.dispose();
-    super.dispose();
-  }
-
-  Future<void> _read() async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      error = null;
-      result = null;
-    });
-    try {
-      final read = widget.readText ?? OnDeviceOcr().read;
-      final output = await read(widget.photo);
-      if (mounted) {
-        setState(() { result = output; });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          error = 'Não foi possível ler esta fotografia. Confirme se está legível e tente novamente.';
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() { busy = false; });
-      }
-    }
-  }
-
-  Future<void> _openReferencePdf(OcrResult current) async {
-    if (busy) return;
-    setState(() => busy = true);
-    try {
-      final rows = current.referenceRows;
-      final reviewed = await ReferenceDraftStore(widget.photo).load(ReferenceDraftStore.keys(rows));
-      if (!mounted) return;
-      if (!ReferencePdf.canPreview(rows, reviewed)) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Não existem valores legíveis. Tente outra fotografia.')));
-        return;
-      }
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (context) => ReferencePdfPage(rows: rows, reviewed: Map.unmodifiable(reviewed), identity: identity),
-      ));
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Não foi possível abrir o PDF ou as correções guardadas.')));
-      }
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final current = result;
+    final current = widget.result;
     return Scaffold(
-      appBar: AppBar(title: const Text('Leitura de fotografia')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (current == null) ...[
-                  Text('Reconhecimento local', style: Theme.of(context).textTheme.headlineSmall),
-                  const SizedBox(height: 8),
-                  const Text('A leitura é automática e funciona no dispositivo.'),
-                ],
-                if (busy) const LinearProgressIndicator(),
-                if (error != null) Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                ),
-                if (current != null) ...[
-                  Text(switch (current.kind) {
-                    ScreenKind.reference => 'Leitura concluída',
-                    ScreenKind.empty => 'Não foi detetado texto legível',
-                    ScreenKind.unverified => 'Tipo de ecrã não confirmado',
-                  }, style: Theme.of(context).textTheme.headlineSmall),
-                  const SizedBox(height: 8),
-                  if (current.kind == ScreenKind.reference) ...[
-                    const Text('Valores de referência — não são medições de cliente.'),
-                    const SizedBox(height: 12),
-                    _ReadSummary(rows: current.referenceRows),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      key: const Key('generate-reference-pdf'),
-                      onPressed: busy || !ReferencePdf.canPreview(current.referenceRows, const {})
-                          ? null : () => _openReferencePdf(current),
-                      icon: const Icon(Icons.picture_as_pdf_outlined),
-                      label: const Text('Gerar PDF de referências'),
-                    ),
-                    ExpansionTile(
-                      key: const Key('vehicle-optional'),
-                      title: const Text('Identificar veículo (opcional)'),
-                      children: [
-                        const Text('Apenas se desejar associar este PDF a uma matrícula.'),
-                        TextField(controller: plate, enabled: !busy,
-                          textCapitalization: TextCapitalization.characters, maxLength: 24,
-                          decoration: const InputDecoration(labelText: 'Matrícula')),
-                        TextField(controller: vehicle, enabled: !busy, maxLength: 80,
-                          decoration: const InputDecoration(labelText: 'Marca / modelo')),
-                      ],
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (context) => ReferenceReviewPage(photo: widget.photo, rows: current.referenceRows, identity: identity),
-                      )),
-                      icon: const Icon(Icons.edit_note),
-                      label: const Text('Corrigir valores (opcional)'),
-                    ),
-                    const Text('Não precisa de corrigir os valores para gerar o PDF de teste. Os campos duvidosos ficam assinalados.'),
-                    const SizedBox(height: 8),
-                    ExpansionTile(
-                      key: const Key('reference-details'),
-                      title: const Text('Ver valores reconhecidos'),
-                      children: [_ReferenceTables(result: current)],
-                    ),
-                  ] else
-                    const Text('Este ecrã ainda não permite gerar um relatório.'),
-                  ExpansionTile(
-                    title: const Text('Ver fotografia original'),
-                    children: [InteractiveViewer(
-                      maxScale: 6,
-                      child: Image.file(widget.photo, width: double.infinity, fit: BoxFit.fitWidth,
-                        errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')),
-                    )],
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : _read,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Repetir leitura'),
-                  ),
-                  ExpansionTile(
-                    key: const Key('technical-diagnostics'),
-                    title: const Text('Diagnóstico técnico'),
-                    children: [
-                      if (current.trace != null) ...[
-                        const Text('Registo local da leitura para assistência: texto reconhecido, '
-                          'posições e tempos. Não inclui a fotografia.'),
-                        const SizedBox(height: 8),
-                        Builder(builder: (buttonContext) => OutlinedButton.icon(
-                          key: const Key('export-ocr-trace'),
-                          onPressed: busy ? null : () => _exportTrace(buttonContext, current),
-                          icon: const Icon(Icons.ios_share),
-                          label: const Text('Exportar diagnóstico da leitura'),
-                        )),
-                        if (exportStatus != null) Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(exportStatus!)),
-                        const SizedBox(height: 12),
-                      ],
-                      SelectableText(current.raw.trim().isEmpty ? 'Sem texto.' : current.raw),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
+      appBar: AppBar(title: const Text('Diagnóstico técnico')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (current.trace != null) ...[
+            const Text('Registo local da leitura para assistência: texto reconhecido, '
+              'posições e tempos. Não inclui a fotografia.'),
+            const SizedBox(height: 8),
+            Builder(builder: (buttonContext) => OutlinedButton.icon(
+              key: const Key('export-ocr-trace'),
+              onPressed: busy ? null : () => _exportTrace(buttonContext),
+              icon: const Icon(Icons.ios_share),
+              label: const Text('Exportar diagnóstico da leitura'),
+            )),
+            if (exportStatus != null) Padding(
+              padding: const EdgeInsets.only(top: 6), child: Text(exportStatus!)),
+            const SizedBox(height: 16),
+          ],
+          if (current.kind == ScreenKind.reference) ...[
+            _ReadSummary(rows: current.referenceRows),
+            const SizedBox(height: 12),
+            _ReferenceTables(result: current),
+          ],
+          const SizedBox(height: 16),
+          Text('Texto reconhecido', style: Theme.of(context).textTheme.titleMedium),
+          SelectableText(current.raw.trim().isEmpty ? 'Sem texto.' : current.raw),
+        ],
       ),
     );
   }

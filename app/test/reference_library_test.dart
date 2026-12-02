@@ -13,21 +13,21 @@ void main() {
       ],
     )));
     await tester.pumpAndSettle();
-    expect(find.text('2 de 2 PDFs de teste'), findsOneWidget);
+    expect(find.text('2 de 2 relatórios'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '27/11/2026');
     await tester.pumpAndSettle();
-    expect(find.text('1 de 2 PDFs de teste'), findsOneWidget);
+    expect(find.text('1 de 2 relatórios'), findsOneWidget);
     expect(find.textContaining('26/11/2026 17:00:00'), findsNothing);
     expect(find.textContaining('27/11/2026 18:00:00'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'aa00bb');
     await tester.pumpAndSettle();
-    expect(find.text('1 de 2 PDFs de teste'), findsOneWidget);
+    expect(find.text('1 de 2 relatórios'), findsOneWidget);
     expect(find.text('AA-00-BB · Teste'), findsOneWidget);
   });
 
   testWidgets('empty test archive has a clear message', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ReferenceLibraryPage(load: () async => [])));
     await tester.pumpAndSettle();
-    expect(find.text('Ainda não existem PDFs de teste guardados.'), findsOneWidget);
+    expect(find.text('Ainda não existem relatórios guardados.'), findsOneWidget);
   });
 }

@@ -35,7 +35,7 @@ void main() {
     final pdf = await ReferencePdf.preview(
       rows: [row], reviewed: {}, date: DateTime(2026, 11, 27));
     expect(pdfPageText(pdf).single,
-      contains('Cambagem ESQ. +00.00° DIR. -01.75° Sinal * Sinal *'));
+      contains('Cambagem +00.00° -01.75° Confirmar * Confirmar *'));
     expect(const ReferenceCell(['+00.00°']).hasOppositeToleranceSign(3), isFalse);
   });
 }

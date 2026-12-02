@@ -11,10 +11,12 @@ Se os nomes terminarem em `-temporaria`, **parar**: o build não usou o certific
 
 ## Procedimento
 
+Os passos 1 e 2 fazem-se na versão instalada (interface antiga). Os passos 3 a 5 fazem-se na versão nova (0.4.0 ou seguinte), cuja interface mudou: as definições abrem-se pelo ícone de engrenagem no canto superior direito.
+
 1. **Exportar, na versão atual.** Definições → Cópias de segurança de teste → Exportar. Na folha de partilha, escolher «Guardar no Drive» ou «Ficheiros → Transferências». Abrir a aplicação Ficheiros e confirmar que `MULTIPNEUS-TESTE-….zip` existe e tem tamanho próximo do armazenamento indicado em Definições. Se possível, guardar uma segunda cópia (Drive e computador).
 2. **Anotar o estado atual:** número de PDFs em Documentos → Consultar PDFs de teste, e número de capturas guardadas em Capturar.
-3. **Testar o restauro sem tocar na versão atual.** Instalar `…-verificacao-estavel.apk`. Abrir «MULTIPNEUS Verificação» → Definições → Cópias de segurança de teste → Restaurar → escolher o ZIP → confirmar.
-4. **Verificar na app de verificação:** o mesmo número de PDFs e de capturas do passo 2; abrir dois PDFs e uma fotografia.
+3. **Testar o restauro sem tocar na versão atual.** Instalar `…-verificacao-estavel.apk`. Abrir «MULTIPNEUS Verificação» → engrenagem → Cópias de segurança → Restaurar ZIP de teste → escolher o ZIP → confirmar.
+4. **Verificar na app de verificação:** em Documentos, o mesmo número de relatórios («Relatórios guardados») e de fotografias («Fotografias guardadas») do passo 2; abrir dois PDFs e uma fotografia. Os PDFs antigos mantêm o aspeto com que foram gerados.
    - Se alguma coisa falhar: **parar**. Não desinstalar a versão atual. Enviar capturas de ecrã da mensagem.
 5. **Substituir a aplicação** (só depois de o passo 4 correr bem). Desinstalar «MULTIPNEUS». Instalar `…-teste-estavel.apk`. Restaurar o mesmo ZIP e repetir a verificação do passo 4.
 6. **Opcional:** desinstalar «MULTIPNEUS Verificação» (Definições do Android → Aplicações). É só uma cópia.

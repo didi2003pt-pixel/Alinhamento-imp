@@ -103,82 +103,54 @@ class LocalCaptureService implements CaptureService {
   }
 }
 
-class CapturePage extends StatefulWidget {
-  const CapturePage({super.key, required this.service, required this.onStorageChanged, required this.onBack});
-  final CaptureService service;
-  final VoidCallback onStorageChanged;
-  final VoidCallback onBack;
-  @override
-  State<CapturePage> createState() => _CapturePageState();
+/// Pick a photograph (camera or gallery), store it privately and open the
+/// reading. Returns a message for the operator when something failed.
+Future<String?> captureAndOpen(BuildContext context, CaptureService service,
+    ImageSource source, {VoidCallback? onStored}) async {
+  try {
+    final image = await service.pick(source);
+    if (image == null) return null;
+    final file = await service.save(image);
+    onStored?.call();
+    if (!context.mounted) return null;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => OcrReviewPage(photo: file)));
+    return null;
+  } on FormatException catch (error) {
+    return error.message;
+  } catch (_) {
+    return 'Não foi possível abrir a imagem. Verifique as permissões e tente novamente.';
+  }
 }
 
-class _CapturePageState extends State<CapturePage> {
-  XFile? preview;
+/// Earlier photographs, to read again or delete. Secondary to the main flow.
+class SavedCapturesPage extends StatefulWidget {
+  const SavedCapturesPage({super.key, required this.service, required this.onStorageChanged});
+  final CaptureService service;
+  final VoidCallback onStorageChanged;
+  @override
+  State<SavedCapturesPage> createState() => _SavedCapturesPageState();
+}
+
+class _SavedCapturesPageState extends State<SavedCapturesPage> {
   List<File> saved = [];
   bool busy = true;
   String? message;
-  bool failed = false;
 
   @override
   void initState() {
     super.initState();
-    _initialise();
+    _load();
   }
 
-  Future<void> _initialise() async {
+  Future<void> _load() async {
     try {
       final images = await widget.service.listSaved();
-      final recovered = await widget.service.recover();
-      if (!mounted) return;
-      setState(() {
-        saved = images;
-        preview = recovered;
-        message = recovered == null ? null : 'Fotografia recuperada. Confirme antes de guardar.';
-      });
+      if (mounted) setState(() => saved = images);
     } catch (_) {
-      if (mounted) setState(() { failed = true; message = 'Não foi possível carregar as capturas.'; });
+      if (mounted) setState(() => message = 'Não foi possível carregar as fotografias.');
     } finally {
-      if (mounted) setState(() { busy = false; });
-    }
-  }
-
-  Future<void> _pick(ImageSource source) async {
-    setState(() { busy = true; message = null; failed = false; });
-    try {
-      final image = await widget.service.pick(source);
-      if (mounted && image != null) setState(() { preview = image; });
-    } catch (_) {
-      if (mounted) setState(() { failed = true; message = 'Não foi possível abrir a imagem. Verifique as permissões e tente novamente.'; });
-    } finally {
-      if (mounted) setState(() { busy = false; });
-    }
-  }
-
-  Future<void> _save() async {
-    final image = preview;
-    if (image == null) return;
-    setState(() { busy = true; message = null; failed = false; });
-    try {
-      final file = await widget.service.save(image);
-      widget.onStorageChanged();
-      if (!mounted) return;
-      setState(() {
-        saved = [file, ...saved];
-        preview = null;
-        message = 'Fotografia guardada no dispositivo. Ainda não é um relatório.';
-      });
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (context) => OcrReviewPage(photo: file),
-      ));
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          failed = true;
-          message = error is FormatException ? error.message : 'Não foi possível guardar a fotografia.';
-        });
-      }
-    } finally {
-      if (mounted) setState(() { busy = false; });
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -187,7 +159,8 @@ class _CapturePageState extends State<CapturePage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar fotografia?'),
-        content: const Text('Esta captura e as respetivas correções serão removidas do dispositivo.'),
+        content: const Text('Esta fotografia e as respetivas correções serão removidas do dispositivo. '
+          'Os relatórios já gerados não são afetados.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar')),
@@ -195,85 +168,48 @@ class _CapturePageState extends State<CapturePage> {
       ),
     );
     if (!mounted || confirmed != true) return;
-    setState(() { busy = true; message = null; failed = false; });
+    setState(() { busy = true; message = null; });
     try {
       await widget.service.remove(file);
       widget.onStorageChanged();
       if (mounted) setState(() { saved.remove(file); message = 'Fotografia eliminada.'; });
     } catch (_) {
-      if (mounted) setState(() { failed = true; message = 'Não foi possível eliminar a fotografia.'; });
+      if (mounted) setState(() => message = 'Não foi possível eliminar a fotografia.');
     } finally {
-      if (mounted) setState(() { busy = false; });
+      if (mounted) setState(() => busy = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final selected = preview;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Novo relatório', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 8),
-        const Text('Fotografe o ecrã completo das medições finais. Evite reflexos e confirme que todos os valores estão legíveis.'),
-        const SizedBox(height: 18),
-        FilledButton.icon(
-          onPressed: busy ? null : () => _pick(ImageSource.camera),
-          icon: const Icon(Icons.camera_alt_outlined),
-          label: const Text('Fotografar alinhamento'),
-        ),
-        OutlinedButton.icon(
-          onPressed: busy ? null : () => _pick(ImageSource.gallery),
-          icon: const Icon(Icons.photo_library_outlined),
-          label: const Text('Importar da galeria'),
-        ),
-        if (busy) const LinearProgressIndicator(),
-        if (message != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(message!, style: TextStyle(color: failed ? Theme.of(context).colorScheme.error : const Color(0xFF176B36))),
-          ),
-        if (selected != null) ...[
-          const SizedBox(height: 18),
-          Text('Confirmar fotografia', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Image.file(File(selected.path), height: 240, fit: BoxFit.contain,
-              errorBuilder: (context, error, stack) => const Text('Não foi possível apresentar esta imagem. Tente outra fotografia.')),
-          ),
-          const SizedBox(height: 8),
-          const Text('Verifique se o ecrã está enquadrado e legível. A leitura começa quando guardar.'),
-          FilledButton(onPressed: busy ? null : _save, child: const Text('Guardar e interpretar')),
-          TextButton(onPressed: busy ? null : () => setState(() { preview = null; }), child: const Text('Descartar fotografia')),
-        ],
-        const SizedBox(height: 20),
-        Text('Capturas guardadas', style: Theme.of(context).textTheme.titleLarge),
-        if (saved.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Ainda não existem fotografias guardadas.')),
-        for (final file in saved)
-          Card(
-            child: ListTile(
-              leading: Image.file(file, width: 52, height: 52, fit: BoxFit.cover,
-                errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
-              title: const Text('Fotografia de alinhamento'),
-              subtitle: const Text('Abrir leitura'),
-              onTap: busy ? null : () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (context) => OcrReviewPage(photo: file),
-                ),
-              ),
-              trailing: IconButton(
-                tooltip: 'Eliminar fotografia',
-                onPressed: busy ? null : () => _delete(file),
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ),
-          ),
-        const SizedBox(height: 12),
-        OutlinedButton(onPressed: busy ? null : widget.onBack, child: const Text('Voltar ao início')),
-        const SizedBox(height: 12),
-        const Text('Toque numa fotografia guardada para repetir a leitura. Use capturas de teste sem dados de clientes.'),
-      ],
-    );
+  String _date(File file) {
+    final d = file.lastModifiedSync();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
   }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Fotografias guardadas')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (busy) const LinearProgressIndicator(),
+        if (message != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(message!)),
+        if (!busy && saved.isEmpty) const Text('Ainda não existem fotografias guardadas.'),
+        for (final file in saved)
+          Card(child: ListTile(
+            leading: Image.file(file, width: 52, height: 52, fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) => const Icon(Icons.broken_image_outlined)),
+            title: Text(_date(file)),
+            subtitle: const Text('Ler novamente'),
+            onTap: busy ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => OcrReviewPage(photo: file))),
+            trailing: IconButton(
+              tooltip: 'Eliminar fotografia',
+              onPressed: busy ? null : () => _delete(file),
+              icon: const Icon(Icons.delete_outline),
+            ),
+          )),
+      ],
+    ),
+  );
 }

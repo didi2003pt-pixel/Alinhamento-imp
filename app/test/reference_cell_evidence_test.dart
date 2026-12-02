@@ -149,7 +149,7 @@ void main() {
       final pdf = await ReferencePdf.preview(
         rows: [row], reviewed: const {}, date: DateTime(2026, 12, 1));
       expect(pdfPageText(pdf).single,
-        contains('Semi-convergência ESQ. +00.10° DIR. Não lido - Posição *'));
+        contains('Semi-convergência +00.10° Não lido - Confirmar *'));
     });
   });
 }

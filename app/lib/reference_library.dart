@@ -19,6 +19,21 @@ class ArchivedReference {
       '${date.second.toString().padLeft(2, '0')}';
 }
 
+/// Archived reports, newest first, with their optional vehicle identity.
+Future<List<ArchivedReference>> loadArchivedReferences() async {
+  final archive = ReferencePdfArchive();
+  final files = await archive.list();
+  return Future.wait(files.map((file) async {
+    final stat = await file.stat();
+    try {
+      return ArchivedReference(file, stat.modified.toLocal(), stat.size,
+        identity: await archive.identityFor(file));
+    } catch (_) {
+      return ArchivedReference(file, stat.modified.toLocal(), stat.size, metadataError: true);
+    }
+  }));
+}
+
 class ReferenceLibraryPage extends StatefulWidget {
   const ReferenceLibraryPage({super.key, this.load});
   final Future<List<ArchivedReference>> Function()? load;
@@ -37,20 +52,7 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
     _entries = _load();
   }
 
-  Future<List<ArchivedReference>> _load() async {
-    if (widget.load != null) return widget.load!();
-    final archive = ReferencePdfArchive();
-    final files = await archive.list();
-    return Future.wait(files.map((file) async {
-      final stat = await file.stat();
-      try {
-        return ArchivedReference(file, stat.modified.toLocal(), stat.size,
-          identity: await archive.identityFor(file));
-      } catch (_) {
-        return ArchivedReference(file, stat.modified.toLocal(), stat.size, metadataError: true);
-      }
-    }));
-  }
+  Future<List<ArchivedReference>> _load() => (widget.load ?? loadArchivedReferences)();
 
   void _refresh() {
     setState(() => _entries = _load());
@@ -59,7 +61,7 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('PDFs de teste'),
+      title: const Text('Relatórios guardados'),
       actions: [
         IconButton(onPressed: _refresh, tooltip: 'Atualizar', icon: const Icon(Icons.refresh)),
       ],
@@ -85,8 +87,6 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text('Referências CORGHI de teste, não relatórios de clientes.'),
-              const SizedBox(height: 12),
               TextField(
                 onChanged: (value) => setState(() => query = value),
                 decoration: const InputDecoration(
@@ -97,23 +97,23 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              Text('${visible.length} de ${all.length} PDFs de teste'),
+              Text('${visible.length} de ${all.length} relatórios'),
               if (all.isEmpty) const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
-                child: Text('Ainda não existem PDFs de teste guardados.')),
+                child: Text('Ainda não existem relatórios guardados.')),
               if (all.isNotEmpty && visible.isEmpty) const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
                 child: Text('Não foram encontrados documentos.')),
               for (final entry in visible)
                 Card(child: ListTile(
                   leading: const Icon(Icons.picture_as_pdf_outlined),
-                  title: Text(entry.identity.isEmpty ? 'Referências CORGHI · ${entry.label}' :
+                  title: Text(entry.identity.isEmpty ? 'Relatório · ${entry.label}' :
                     [entry.identity.plate, entry.identity.vehicle].where((s) => s.isNotEmpty).join(' · ')),
-                  subtitle: Text('${entry.label} · PDF de teste · ${(entry.bytes / 1024).toStringAsFixed(1)} KB'
+                  subtitle: Text('${entry.label} · ${(entry.bytes / 1024).toStringAsFixed(1)} KB'
                     '${entry.metadataError ? ' · Identificação indisponível' : ''}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => _ArchivedPdfPage(file: entry.file),
+                    builder: (_) => ArchivedPdfPage(file: entry.file, entry: entry),
                   )),
                 )),
             ],
@@ -124,14 +124,15 @@ class _ReferenceLibraryPageState extends State<ReferenceLibraryPage> {
   );
 }
 
-class _ArchivedPdfPage extends StatefulWidget {
-  const _ArchivedPdfPage({required this.file});
+class ArchivedPdfPage extends StatefulWidget {
+  const ArchivedPdfPage({super.key, required this.file, required this.entry});
   final File file;
+  final ArchivedReference entry;
   @override
-  State<_ArchivedPdfPage> createState() => _ArchivedPdfPageState();
+  State<ArchivedPdfPage> createState() => _ArchivedPdfPageState();
 }
 
-class _ArchivedPdfPageState extends State<_ArchivedPdfPage> {
+class _ArchivedPdfPageState extends State<ArchivedPdfPage> {
   late final Future<Uint8List> _bytes;
 
   @override
@@ -142,15 +143,8 @@ class _ArchivedPdfPageState extends State<_ArchivedPdfPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('PDF guardado · Teste')),
-    body: Column(
-      children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text('Partilha e impressão apenas para testes internos. Não entregar ao cliente.'),
-        ),
-        Expanded(child: referenceTestPdfPreview(_bytes)),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Relatório guardado')),
+    body: PdfReportView(bytes: _bytes,
+      fileName: reportFileName(widget.entry.date, plate: widget.entry.identity.plate)),
   );
 }
