@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -401,18 +402,38 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
           ),
         ],
       ),
+      // The one action stays on screen however long the table is.
+      bottomNavigationBar: current == null ? null : SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: FilledButton.icon(
+          key: Key(content != null ? 'generate-reference-pdf' : 'generate-photo-pdf'),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          onPressed: busy || current.kind == ScreenKind.empty ? null : () => _generate(current, content),
+          icon: const Icon(Icons.picture_as_pdf_outlined),
+          label: Text(content != null ? 'Gerar relatório' : 'Gerar documento com a fotografia',
+            style: const TextStyle(fontSize: 17)),
+        ),
+      )),
       body: SafeArea(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
         child: current == null
             ? _progress(context)
             : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                 children: [
                   if (content != null) ...[
                     Text('Valores de referência', style: Theme.of(context).textTheme.headlineSmall),
                     const Text('Banco de dados CORGHI · especificação do fabricante',
                       style: TextStyle(color: Color(0xFF6B7280))),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
+                    _vehicleFields(),
+                    SwitchListTile(
+                      key: const Key('attach-photo'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Anexar fotografia do ecrã'),
+                      value: attachPhoto ?? (content.needsCheck || content.hasUnread),
+                      onChanged: busy ? null : (value) => setState(() => attachPhoto = value),
+                    ),
                     if (content.needsCheck)
                       const _Notice('Os valores com * devem ser confirmados no ecrã do alinhador.'),
                     ReportValuesView(content: content),
@@ -421,28 +442,13 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                         ? 'Não foi detetado texto' : 'Ecrã ainda não lido automaticamente',
                       style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 8),
-                    const Text('Pode gerar um documento com a fotografia do ecrã, endireitada e recortada, '
-                      'sem alterar os valores. Se a imagem estiver pouco nítida, fotografe de novo.'),
+                    Text(current.kind == ScreenKind.empty
+                        ? 'Fotografe de novo o ecrã inteiro, de frente e sem reflexos.'
+                        : 'Pode gerar um documento com a fotografia do ecrã, sem alterar os valores. '
+                          'Se a imagem estiver pouco nítida, fotografe de novo.'),
+                    const SizedBox(height: 16),
+                    _vehicleFields(),
                   ],
-                  const SizedBox(height: 16),
-                  _vehicleFields(),
-                  if (content != null)
-                    SwitchListTile(
-                      key: const Key('attach-photo'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Anexar fotografia do ecrã'),
-                      value: attachPhoto ?? (content.needsCheck || content.hasUnread),
-                      onChanged: busy ? null : (value) => setState(() => attachPhoto = value),
-                    ),
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    key: Key(content != null ? 'generate-reference-pdf' : 'generate-photo-pdf'),
-                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-                    onPressed: busy || current.kind == ScreenKind.empty ? null : () => _generate(current, content),
-                    icon: const Icon(Icons.picture_as_pdf_outlined),
-                    label: Text(content != null ? 'Gerar relatório' : 'Gerar documento com a fotografia',
-                      style: const TextStyle(fontSize: 17)),
-                  ),
                 ],
               ),
       ))),
@@ -495,20 +501,22 @@ class ReportValuesView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const muted = Color(0xFF6B7280);
-    Widget cell(ReportValue v, {int flex = 2}) => Expanded(flex: flex, child: Container(
+    // Parameter 5 : value 3, so «Desalinhamento» fits a 360 dp phone on one line.
+    Widget cell(ReportValue v, {int flex = 3}) => Expanded(flex: flex, child: Container(
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
       color: v.needsCheck ? const Color(0xFFFFF1DC) : null,
       alignment: Alignment.center,
-      child: Text(switch (v.kind) {
+      // One line always: a narrow phone scales the value down, never splits it.
+      child: FittedBox(fit: BoxFit.scaleDown, child: Text(switch (v.kind) {
         ValueKind.empty => '-',
         ValueKind.unread => 'Não lido',
         _ => v.toString(),
-      }, style: TextStyle(
+      }, maxLines: 1, style: TextStyle(
         fontWeight: v.kind == ValueKind.value || v.needsCheck ? FontWeight.w700 : FontWeight.w400,
         fontStyle: v.kind == ValueKind.unread ? FontStyle.italic : FontStyle.normal,
-        color: v.kind == ValueKind.value || v.needsCheck ? null : muted, fontSize: 13.5)),
+        color: v.kind == ValueKind.value || v.needsCheck ? null : muted, fontSize: 13.5))),
     ));
-    Widget header(String text, {int flex = 2, bool left = false}) => Expanded(flex: flex, child: Padding(
+    Widget header(String text, {int flex = 3, bool left = false}) => Expanded(flex: flex, child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       child: Text(text, textAlign: left ? TextAlign.left : TextAlign.center,
         style: const TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
@@ -522,17 +530,17 @@ class ReportValuesView extends StatelessWidget {
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, letterSpacing: 1)),
         ),
         Row(children: [
-          header('Parâmetro', flex: 3, left: true), header('Esq.'), header('Dir.'),
+          header('Parâmetro', flex: 5, left: true), header('Esq.'), header('Dir.'),
           header('Tol. −'), header('Tol. +'),
         ]),
         for (final line in section.lines)
           DecoratedBox(
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE3E5E8)))),
             child: Row(children: [
-              Expanded(flex: 3, child: Padding(
+              Expanded(flex: 5, child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                child: Text(line.label, style: const TextStyle(fontSize: 13.5)))),
-              if (line.global) cell(line.single, flex: 4) else ...[cell(line.left), cell(line.right)],
+                child: _WholeWordLabel(line.label))),
+              if (line.global) cell(line.single, flex: 6) else ...[cell(line.left), cell(line.right)],
               cell(line.toleranceMinus),
               cell(line.tolerancePlus),
             ]),
@@ -541,6 +549,31 @@ class ReportValuesView extends StatelessWidget {
       ],
     ]);
   }
+}
+
+/// Wraps between words only: the font shrinks just enough for the longest
+/// word («Desalinhamento») to fit the column on narrow phones.
+class _WholeWordLabel extends StatelessWidget {
+  const _WholeWordLabel(this.text);
+  final String text;
+  static const size = 13.5;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+    final style = DefaultTextStyle.of(context).style.merge(const TextStyle(fontSize: size));
+    final scaler = MediaQuery.textScalerOf(context);
+    var fontSize = size;
+    // Lines may break at spaces and after hyphens («Semi-|convergência»).
+    for (final word in text.split(RegExp(r'\s+|(?<=-)'))) {
+      final painter = TextPainter(text: TextSpan(text: word, style: style),
+        textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+      if (painter.width > constraints.maxWidth) {
+        fontSize = math.min(fontSize, size * constraints.maxWidth / painter.width * .97);
+      }
+      painter.dispose();
+    }
+    return Text(text, style: TextStyle(fontSize: fontSize));
+  });
 }
 
 /// Assistance and development only: read counts, every candidate with its

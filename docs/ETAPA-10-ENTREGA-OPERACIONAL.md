@@ -8,6 +8,8 @@ Objetivo: três ações (fotografar ou importar, gerar, imprimir ou partilhar) e
 - **Depois da leitura**: tabela com os mesmos valores do PDF, campos opcionais de matrícula e veículo, interruptor «Anexar fotografia do ecrã» (ligado por omissão quando há valores a confirmar ou não lidos) e «Gerar relatório».
 - O que era secundário passou para o menu ⋮: «Corrigir valores», «Ver fotografia», «Repetir leitura», «Diagnóstico técnico» (contagens, tabelas por célula, texto reconhecido, exportação do JSON).
 - Ecrã que não é o de referências: «Gerar documento com a fotografia» (só a fotografia, sem valores interpretados).
+- «Gerar relatório» fica fixo no fundo do ecrã; a matrícula, o veículo e o interruptor da fotografia ficam no topo, antes da tabela.
+- Tabela no telemóvel: valores numa só linha (reduzem ligeiramente em ecrãs de 360 dp em vez de partir); os nomes partem só entre palavras ou depois do hífen. Verificado em capturas de 360 e 411 dp geradas nos testes, não num telemóvel.
 - Relatório gerado: guardado no arquivo local e aberto com dois botões grandes, «Imprimir» e «Partilhar».
 
 ## Documento
