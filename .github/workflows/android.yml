@@ -15,7 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       HAS_TEST_SEED: ${{ secrets.MULTIPNEUS_TEST_SIGNING_SEED != '' }}
       # Presence only (true/false), never the value: a Variable is not secret.
@@ -122,9 +122,20 @@ jobs:
           build() {
             for attempt in 1 2 3; do
               log="$(mktemp)"
-              if flutter build apk --release 2>&1 | tee "$log"; then
+              if timeout 18m flutter build apk --release 2>&1 | tee "$log"; then
                 rm -f "$log"
                 return 0
+              fi
+              if [[ "${PIPESTATUS[0]}" -eq 124 ]]; then
+                # A silent stall cost a whole run once: leave evidence of where
+                # each JVM was (thread dumps contain no secrets).
+                echo "Compilação parada há 18 minutos; estado dos processos Java:"
+                for pid in $(jps -q 2>/dev/null); do
+                  echo "== $(jps -l 2>/dev/null | grep "^$pid " || echo "$pid")"
+                  jstack "$pid" 2>/dev/null | head -300 || true
+                done
+                rm -f "$log"
+                return 1
               fi
               if ! grep -Eq '429|Too Many Requests' "$log" || [[ "$attempt" -eq 3 ]]; then
                 rm -f "$log"
