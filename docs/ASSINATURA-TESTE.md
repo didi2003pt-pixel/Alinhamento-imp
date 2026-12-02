@@ -35,4 +35,5 @@ Com Python 3 e o pacote `cryptography`: remover deliberadamente o certificado at
 ## Histórico
 
 - 01/12/2026: identidade `7A:C8:BA:E7…43864B6` criada. Nunca foi usada em nenhum APK.
-- 02/12/2026: a semente dessa identidade foi exposta numa conversa. O certificado foi retirado do repositório e as cópias da semente no ambiente de desenvolvimento foram destruídas. Fica a aguardar o registo de uma nova identidade gerada pelo responsável.
+- 02/12/2026: a semente dessa identidade foi exposta numa conversa. O certificado foi retirado do repositório e as cópias da semente no ambiente de desenvolvimento foram destruídas.
+- 02/12/2026: nova semente gerada pelo responsável no gestor de palavras-passe e guardada só como *Repository secret*. O CI registou o certificado público (run 46849609687, tentativa 2): EC P-256, autoassinado, válido de 02/12/2026 a 24/11/2056, SHA-256 `1B:78:CE:74:92:9F:1E:7C:75:0C:E5:BE:EB:2A:1E:EA:96:D7:6F:7F:5A:3A:03:50:7A:FD:05:60:44:B7:03:35`.

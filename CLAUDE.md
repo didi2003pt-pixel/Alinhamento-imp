@@ -96,7 +96,7 @@ Testes com caixas OCR simuladas verificam a lógica e **não** provam precisão 
 
 - O CI compila **release** (AOT). Os builds debug correm Dart em JIT e inflacionam os tempos do processamento de imagem.
 - Assinatura de **teste** estável: a chave privada EC P-256 é derivada no CI (HKDF-SHA256) do segredo `MULTIPNEUS_TEST_SIGNING_SEED`, gerado pelo responsável no gestor de palavras-passe. **Ninguém mais conhece a semente, incluindo assistentes; nunca a pedir nem aceitar em conversas.** Só o certificado público fica em `scripts/android-test-signing-cert.pem`. Sem o segredo, cada run usa uma chave temporária. Se o segredo não corresponder ao certificado registado, o build não produz APK e publica o certificado público da semente para registo deliberado. Procedimento: `docs/ASSINATURA-TESTE.md`.
-- Estado (02/12/2026): a semente anterior (`7A:C8:BA:E7…`) foi exposta e retirada antes de qualquer uso. Não há nenhuma identidade estável registada; aguarda o registo pelo responsável.
+- Identidade registada a 02/12/2026 (semente gerada pelo responsável): certificado SHA-256 `1B:78:CE:74:92:9F:1E:7C:75:0C:E5:BE:EB:2A:1E:EA:96:D7:6F:7F:5A:3A:03:50:7A:FD:05:60:44:B7:03:35`. A identidade anterior (`7A:C8:BA:E7…`) foi exposta e retirada antes de qualquer uso.
 - A assinatura de **produção** é separada, criada e guardada pela MULTIPNEUS, e nunca derivada desta semente nem guardada no repositório.
 - Cada build gera também «MULTIPNEUS Verificação» (`…verificacao`, a mesma chave), para testar o restauro no próprio telemóvel antes de substituir a app. O log e o resumo do job mostram o tipo de assinatura e as impressões digitais. Migração: `docs/MIGRACAO-ASSINATURA-TESTE.md`.
 
@@ -111,7 +111,7 @@ Testes com caixas OCR simuladas verificam a lógica e **não** provam precisão 
 
 - Linha de desenvolvimento: esta branch, a partir de `integracao-piloto-ocr-relatorios@286c673`, com os docs de `main` e as etapas 09A e 09B.
 - 0.3.0-pilot.2+19 instalada e testada no telemóvel: prioritário 14/15 sem avisos. 0.3.0-pilot.3+20 compilada em release; o efeito no telemóvel está por medir.
-- Assinatura de teste: nenhuma identidade estável registada. O responsável gera a semente e cria o segredo; o CI publica o certificado público para registo (`docs/ASSINATURA-TESTE.md`). Até lá, cada APK usa uma chave temporária.
+- Assinatura de teste: identidade estável registada (`1B:78:CE:74…44:B7:03:35`). A migração única da app instalada segue `docs/MIGRACAO-ASSINATURA-TESTE.md`.
 - Por validar fisicamente: restauro, impressão real, modo avião completo, atualização sobre a instalação existente, iOS (nunca compilado), build release no telemóvel.
 - Não desinstalar a app da oficina para resolver conflitos de assinatura sem exportar a cópia de teste e confirmar o ficheiro fora da app (plano de migração em `docs/ETAPA-09B-GEOMETRIA-REPRODUCAO.md`).
 
