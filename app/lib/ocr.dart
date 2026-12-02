@@ -291,7 +291,6 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
   OcrResult? result;
   Map<String, String?> reviewed = const {};
   bool busy = false;
-  bool? attachPhoto;
   String? error;
 
   @override
@@ -311,7 +310,7 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
 
   Future<void> _read() async {
     if (busy) return;
-    setState(() { busy = true; error = null; result = null; attachPhoto = null; });
+    setState(() { busy = true; error = null; result = null; });
     try {
       final read = widget.readText ?? OnDeviceOcr().read;
       final output = await read(widget.photo);
@@ -334,17 +333,18 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
   static Future<Map<String, String?>> _savedDrafts(File photo, List<ReferenceRow> rows) =>
       ReferenceDraftStore(photo).load(ReferenceDraftStore.keys(rows));
 
-  Future<void> _generate(OcrResult current, ReportContent? content) async {
+  /// The client sheet never includes the photograph. The photo document is
+  /// the only option for screens not interpreted yet, and a menu option
+  /// (outside the normal flow) for the reference screen.
+  Future<void> _generate(OcrResult current, ReportContent? content, {bool photoOnly = false}) async {
     if (busy) return;
-    final kind = current.kind == ScreenKind.reference && content != null
+    final kind = !photoOnly && current.kind == ScreenKind.reference && content != null
         ? ReportKind.reference : ReportKind.photoOnly;
-    final attach = kind == ReportKind.photoOnly ||
-        (attachPhoto ?? (content!.needsCheck || content.hasUnread));
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => ReportPage(
         kind: kind, rows: current.referenceRows, reviewed: reviewed,
         identity: identity, photo: widget.photo,
-        screenCrop: attach ? current.screenCrop : null, attachPhoto: attach,
+        screenCrop: kind == ReportKind.photoOnly ? current.screenCrop : null,
         workshop: widget.workshop ?? WorkshopProfile()),
     ));
   }
@@ -367,6 +367,9 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
           body: InteractiveViewer(maxScale: 8, child: Center(child: Image.file(widget.photo,
             errorBuilder: (context, error, stack) => const Text('Fotografia indisponível.')))),
         )));
+      case 'documento-fotografia':
+        if (current == null) return;
+        await _generate(current, null, photoOnly: true);
       case 'repetir':
         await _read();
       case 'diagnostico':
@@ -395,6 +398,9 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
               if (current != null && current.kind == ScreenKind.reference)
                 const PopupMenuItem(value: 'corrigir', child: Text('Corrigir valores')),
               const PopupMenuItem(value: 'fotografia', child: Text('Ver fotografia')),
+              if (current != null && current.kind == ScreenKind.reference)
+                const PopupMenuItem(value: 'documento-fotografia',
+                  child: Text('Documento com a fotografia do ecrã')),
               const PopupMenuItem(value: 'repetir', child: Text('Repetir leitura')),
               if (current != null)
                 const PopupMenuItem(value: 'diagnostico', child: Text('Diagnóstico técnico')),
@@ -427,15 +433,10 @@ class _OcrReviewPageState extends State<OcrReviewPage> {
                       style: TextStyle(color: Color(0xFF6B7280))),
                     const SizedBox(height: 8),
                     _vehicleFields(),
-                    SwitchListTile(
-                      key: const Key('attach-photo'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Anexar fotografia do ecrã'),
-                      value: attachPhoto ?? (content.needsCheck || content.hasUnread),
-                      onChanged: busy ? null : (value) => setState(() => attachPhoto = value),
-                    ),
-                    if (content.needsCheck)
-                      const _Notice('Os valores com * devem ser confirmados no ecrã do alinhador.'),
+                    const SizedBox(height: 12),
+                    if (content.needsCheck || content.hasUnread)
+                      const _Notice('Os valores com * e os não lidos saem assinalados no relatório. '
+                        'Para entregar sem marcas, confirme-os no ecrã do alinhador e corrija em ⋮ → Corrigir valores.'),
                     ReportValuesView(content: content),
                   ] else ...[
                     Text(current.kind == ScreenKind.empty

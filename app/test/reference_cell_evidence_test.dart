@@ -149,7 +149,7 @@ void main() {
       final pdf = await ReferencePdf.preview(
         rows: [row], reviewed: const {}, date: DateTime(2026, 12, 1));
       expect(pdfPageText(pdf).single,
-        contains('Semi-convergência +00.10° Não lido - Confirmar *'));
+        contains('Semi-convergência +00.10° Por verificar * - Por verificar *'));
     });
   });
 }

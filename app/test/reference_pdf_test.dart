@@ -23,7 +23,7 @@ void main() {
   final right = ReferenceDraftStore.key(row, 2);
   final date = DateTime(2026, 11, 27, 14, 5);
 
-  test('automatic report: clear title, marked doubts, no development text', () async {
+  test('client sheet: clear title, marked doubts, no development text', () async {
     expect(ReferencePdf.canPreview([row], {}), isTrue);
     final bytes = await ReferencePdf.preview(rows: [row, empty], reviewed: {}, date: date);
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
@@ -31,13 +31,13 @@ void main() {
     expect(text, contains('Valores de referência de alinhamento'));
     expect(text, contains('Especificação do fabricante'));
     expect(text, contains('Data 27/11/2026'));
-    expect(text, contains('Cambagem -01.75° +09.99° 01.00 * Confirmar *'));
-    // Unmeasured cells are never presented as empty.
-    expect(text, contains('Ângulo de impulso Não lido Não lido Não lido'));
-    expect(text, contains('* Valor a confirmar no ecrã do alinhador.'));
-    expect(text, contains('Versão piloto'));
+    expect(text, contains('Cambagem -01.75° +09.99° 01.00 * Por verificar *'));
+    // Unread cells are marked for verification, never presented as empty.
+    expect(text, contains('Ângulo de impulso Por verificar * Por verificar * Por verificar *'));
+    expect(text, contains('Observações: campos assinalados requerem verificação manual.'));
     for (final removed in ['N/A', '+91.01°', 'DOCUMENTO DE TESTE', 'revistos manualmente',
-        'OCR', 'leitura automática não verificada']) {
+        'OCR', 'leitura automática não verificada', 'Não lido', 'Versão piloto', 'piloto',
+        '1/1', 'página', 'fotografia', 'Valor a confirmar', 'Alignment Center ·']) {
       expect(text, isNot(contains(removed)), reason: removed);
     }
   });
@@ -53,7 +53,7 @@ void main() {
     ]);
     final bytes = await ReferencePdf.preview(rows: [bad, zero], reviewed: {}, date: date);
     final text = pdfPageText(bytes).single;
-    expect(text, contains('Cambagem Confirmar * +00.00° Confirmar * Confirmar *'));
+    expect(text, contains('Cambagem Por verificar * +00.00° Por verificar * Por verificar *'));
     expect(text, contains('Esterçamento +43.10° +00.00° +00.00°'));
     expect(text, isNot(contains('92.0')));
     expect(text, isNot(contains('00.009')));
@@ -80,8 +80,8 @@ void main() {
     final text = pdfPageText(bytes).single;
     expect(text, contains('Cambagem +00.00° +00.00° -01.00° +01.00°'));
     expect(text, isNot(contains('Ângulo incluso')));
-    // Nothing doubtful: no legend.
-    expect(text, isNot(contains('Valor a confirmar')));
+    // Nothing marked: no observation.
+    expect(text, isNot(contains('Observações')));
   });
 
   test('the complete catalogue with long identification fits one A4 page', () async {
@@ -103,26 +103,22 @@ void main() {
     final text = pdfPageText(bytes).single;
     expect(text, contains('EIXO DIANTEIRO'));
     expect(text, contains('EIXO TRASEIRO'));
-    expect(text, contains('Semi-convergência -01.02° +01.47° Não lido Não lido'));
-    expect(text, contains('Convergência total +02.37° Não lido Não lido'));
+    expect(text, contains('Semi-convergência -01.02° +01.47° Por verificar * Por verificar *'));
+    expect(text, contains('Convergência total +02.37° Por verificar * Por verificar *'));
     expect(text, contains('Matrícula ABCDEFGHIJKLMNOPQRSTUVWX'));
     expect(text, contains('Tel. 000 000 000'));
-    expect(text, contains('Não lido: não reconhecido automaticamente; consultar no ecrã do alinhador.'));
-    // Unread cells may be empty on the screen: the legend never claims a value.
-    expect(text, isNot(contains('presente')));
+    expect(text, contains('Observações: campos assinalados requerem verificação manual.'));
     expect(text, isNot(contains('N/A')));
   });
 
-  test('the screen photograph goes on a second page and the legend points to it', () async {
-    final bytes = await ReferencePdf.preview(rows: [row], reviewed: {}, date: date,
-      screenPhoto: photo());
+  test('the client sheet is always one page, without the screen photograph', () async {
+    final bytes = await ReferencePdf.preview(rows: [row, empty], reviewed: {}, date: date,
+      identity: VehicleIdentity.fromInput('AA-00-BB', 'Exemplo'));
     final pages = pdfPageText(bytes);
-    expect(pages, hasLength(2));
-    expect(pages.first, contains('* Valor a confirmar na fotografia do ecrã, na página 2.'));
-    expect(pages.first, isNot(contains('Não lido:')));
-    expect(pages.first, contains('1/2'));
-    expect(pages.last, contains('Fotografia do ecrã do alinhador'));
-    expect(pages.last, contains('os valores não foram alterados'));
+    expect(pages, hasLength(1));
+    expect(pages.single, contains('Matrícula AA-00-BB'));
+    expect(pages.single, contains('Veículo Exemplo'));
+    expect(pages.single, isNot(contains('Fotografia')));
   });
 
   test('photo-only document for screens that are not read yet', () async {
@@ -131,6 +127,8 @@ void main() {
     final text = pdfPageText(bytes).single;
     expect(text, contains('Ecrã do alinhador CORGHI'));
     expect(text, isNot(contains('recortada')));
+    expect(text, isNot(contains('Versão piloto')));
+    expect(text, isNot(contains('1/1')));
     expect(text, contains('Matrícula AA-00-BB'));
     expect(text, isNot(contains('Valores de referência')));
   });
@@ -149,7 +147,7 @@ void main() {
       throwsFormatException);
     expect(ReferencePdf.canPreview([uncertain], {}), isTrue);
     final bytes = await ReferencePdf.preview(rows: [uncertain], reviewed: {}, date: date);
-    expect(pdfPageText(bytes).single, contains('Desalinhamento 02.07 * Não lido Não lido'));
+    expect(pdfPageText(bytes).single, contains('Desalinhamento 02.07 * Por verificar * Por verificar *'));
   });
 
   test('no readable values or invalid edits are rejected', () async {

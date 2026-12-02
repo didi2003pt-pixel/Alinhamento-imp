@@ -44,3 +44,18 @@ Dianteiro: todos os valores impressos coincidem com a fotografia, e as linhas va
 - Esquema do veículo genérico; não representa valores.
 - Fonte Helvetica do PDF limitada a Latin-1 (suficiente para português).
 - A interface nova não foi vista num telemóvel. Por validar fisicamente: leitura, impressão real, partilha, atualização sobre a instalação.
+
+## 10B — Ficha de cliente (0.4.0-pilot.2+23)
+
+Pedido: um PDF com aspeto de documento oficial da oficina, para entregar ao cliente. **Substitui** o que acima se diz sobre a página 2 e o interruptor «Anexar fotografia do ecrã».
+
+- Removidos do PDF: a página com a fotografia, o rodapé («MULTIPNEUS Alignment Center · data», «Versão piloto», paginação), o esquema do veículo e as duas legendas («Valor a confirmar…», «Não lido…»).
+- Mantidos: o logótipo e os dados da oficina (configurados nas Definições; vazios se não houver), o título «Valores de referência de alinhamento · Especificação do fabricante · base de dados CORGHI EXACT LINEAR PLUS», a data, a matrícula e o veículo (opcionais) e as tabelas dos dois eixos.
+- Campos assinalados: o valor duvidoso mantém o valor com `*` e fundo âmbar. As células não reconhecidas e as que não têm valor apresentável passam a «Por verificar *» (antes «Não lido» e «Confirmar *»). Continuam visíveis e distintas do vazio. Só quando existe algum campo assinalado aparece, a 9,5 pt e a preto, a linha «**Observações:** campos assinalados requerem verificação manual.».
+- O título continua a dizer «Valores de referência» e «Especificação do fabricante». Um título como «Ficha de alinhamento» faria o cliente ler as referências como medições do seu carro (restrição 7).
+- A versão da aplicação fica nas propriedades do PDF (`creator`), para rastreabilidade sem texto visível.
+- Interface: sai o interruptor da fotografia. O documento só com a fotografia do ecrã de referências passa para o menu ⋮ («Documento com a fotografia do ecrã»), fora do fluxo normal. O aviso no ecrã diz que os campos com `*` saem assinalados e como entregar sem marcas (confirmar no ecrã do alinhador → ⋮ → Corrigir valores, que continua opcional).
+
+Na fotografia de referência (reprodução com a tinta medida na foto), a ficha ocupa uma página: o dianteiro sem marcas; o traseiro com 4 campos com `*` e 1 «Por verificar *»; e a linha de observações.
+
+Testes: `flutter analyze` sem avisos; 117 aprovados e 1 ignorado; regressão real aprovada. Os testes de PDF verificam a ausência de «Não lido», «Versão piloto», «piloto», «1/1», «página», «fotografia» e «Valor a confirmar», e que a ficha tem sempre uma página.

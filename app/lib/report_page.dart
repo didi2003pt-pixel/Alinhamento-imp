@@ -16,14 +16,13 @@ enum ReportKind { reference, photoOnly }
 class ReportPage extends StatefulWidget {
   const ReportPage({super.key, required this.kind, required this.rows, required this.reviewed,
       required this.photo, required this.workshop, this.identity = const VehicleIdentity(),
-      this.screenCrop, this.attachPhoto = false, this.archive, this.now});
+      this.screenCrop, this.archive, this.now});
   final ReportKind kind;
   final List<ReferenceRow> rows;
   final Map<String, String?> reviewed;
   final VehicleIdentity identity;
   final File photo;
   final ScreenCrop? screenCrop;
-  final bool attachPhoto;
   final WorkshopProfile workshop;
   final ReferencePdfArchive? archive;
   final DateTime Function()? now;
@@ -39,21 +38,14 @@ class _ReportPageState extends State<ReportPage> {
 
   Future<Uint8List> _generate() async {
     final workshop = await widget.workshop.load();
-    Uint8List? photo;
-    if (widget.attachPhoto || widget.kind == ReportKind.photoOnly) {
-      try {
-        photo = await compute(prepareScreenPhoto,
-          ScreenPhotoRequest(widget.photo.path, crop: widget.screenCrop));
-      } catch (_) {
-        if (widget.kind == ReportKind.photoOnly) rethrow;
-        if (mounted) setState(() => note = 'Não foi possível anexar a fotografia; o relatório foi gerado sem ela.');
-      }
-    }
     final bytes = widget.kind == ReportKind.photoOnly
-        ? await ReferencePdf.photoOnly(screenPhoto: photo!, date: date,
-            identity: widget.identity, workshop: workshop, cropped: widget.screenCrop != null)
+        ? await ReferencePdf.photoOnly(
+            screenPhoto: await compute(prepareScreenPhoto,
+              ScreenPhotoRequest(widget.photo.path, crop: widget.screenCrop)),
+            date: date, identity: widget.identity, workshop: workshop,
+            cropped: widget.screenCrop != null)
         : await ReferencePdf.preview(rows: widget.rows, reviewed: widget.reviewed, date: date,
-            identity: widget.identity, workshop: workshop, screenPhoto: photo);
+            identity: widget.identity, workshop: workshop);
     try {
       await (widget.archive ?? ReferencePdfArchive()).save(bytes, identity: widget.identity);
     } catch (_) {

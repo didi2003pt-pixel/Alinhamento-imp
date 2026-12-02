@@ -66,17 +66,20 @@ ReferenceReadCounts / ReferencePdf (A4, uma página) / arquivo local / partilha 
 main.dart  Início: «Fotografar ecrã» / «Importar fotografia» · Documentos · engrenagem (Definições)
   OcrReviewPage (ocr.dart): leitura ─► ReportValuesView (mesmos valores do PDF) ─► «Gerar relatório»
     menu ⋮: Corrigir valores (opcional) · Ver fotografia · Repetir leitura · Diagnóstico técnico
-  ReportPage (report_page.dart): fotografia endireitada (screen_photo.dart, isolate) ─► PDF ─► arquivo
-    ─► PdfReportView: «Imprimir» / «Partilhar»
+  ReportPage (report_page.dart): PDF ─► arquivo ─► PdfReportView: «Imprimir» / «Partilhar»
+    (a fotografia endireitada, screen_photo.dart, só entra no documento com fotografia)
 report_values.dart  ReportContent.fromRows: modelo único de apresentação (valor, a confirmar, não lido, vazio)
-reference_pdf.dart  preview: pág. 1 tabela; pág. 2 opcional com a fotografia · photoOnly: ecrãs ainda não interpretados
+reference_pdf.dart  preview: ficha de cliente, uma página A4, sem fotografia
+                    photoOnly: ecrãs ainda não interpretados e ⋮ «Documento com a fotografia do ecrã»
 workshop_profile.dart  dados da oficina (até 4 linhas, ficheiro local)
 ```
 
 - O título do documento diz sempre «Valores de referência de alinhamento · Especificação do fabricante». Nunca se apresenta como medição do veículo.
-- No PDF: `*` + fundo âmbar = valor a confirmar; «Não lido» = não reconhecido (pode estar vazio no ecrã; a legenda nunca afirma que há valor); `-` = vazio comprovado ou ausência confirmada. Linhas inteiramente vazias na fotografia são omitidas.
+- Ficha de cliente (etapa 10B): logótipo e dados da oficina, título, data, matrícula, veículo e as duas tabelas. Sem fotografia, rodapé, paginação, esquema nem texto técnico ou de desenvolvimento. A versão da aplicação fica só nas propriedades do PDF (`creator`).
+- Campos assinalados: `*` + fundo âmbar. Valor duvidoso → valor com `*`. Sem valor apresentável (conflito, formato, posição) ou não reconhecido → «Por verificar *». Nunca se mostram como vazios. Só quando existe algum campo assinalado aparece uma linha: «Observações: campos assinalados requerem verificação manual.» `-` = vazio comprovado ou ausência confirmada. Linhas inteiramente vazias na fotografia são omitidas.
+- O ecrã do operador continua a distinguir «Não lido» de valor duvidoso e indica como entregar sem marcas: confirmar no ecrã do alinhador e corrigir em ⋮ → Corrigir valores (opcional).
 - Recorte da fotografia: só no ecrã de referências, ancorado nos rótulos e números lidos (≥ 6). Ecrãs ainda não interpretados mantêm a fotografia inteira, porque um recorte ao texto pode cortar mostradores sem texto. Os píxeis só são orientados, recortados, rodados e redimensionados; nunca editados.
-- `pilotRelease` (app_info.dart) imprime «Versão piloto» no rodapé. Passa a `false` na versão do proprietário.
+- `pilotRelease` (app_info.dart) só aparece nas Definições da aplicação, nunca no PDF.
 
 O motor de relatórios de medições (`domain/measurement.dart`, `report/report_pdf.dart`) é experimental e não está ligado ao OCR.
 
@@ -88,7 +91,7 @@ O motor de relatórios de medições (`domain/measurement.dart`, `report/report_
 - **Sinal**: um sinal perdido não contradiz um sinal lido. Um `+` explícito vale por si, porque o traço vertical foi visto. Um `-` ao lado de uma leitura sem sinal precisa de **duas passagens distintas**, porque um `+` que perca o traço vertical lê-se `-` e o inverso não acontece. As passagens sobre a mesma foto são evidência **correlacionada**, não independente: a segunda passagem só exclui um artefacto de uma passagem.
 - O `°` lido como terceira casa `9`/`0` é variante tipográfica **apenas** se uma leitura de duas casas com os mesmos dígitos vier de **outra passagem**. Nunca é aceite sozinho.
 - **Visualização**: é montada a partir de componentes lidos na própria célula (sinal explícito, dígitos concordantes, `°`). A única exceção é a **unidade do ecrã**: `°` estabelecido quando ≥ 6 células (e metade das lidas) mostram `°` explícito e não aparece outra unidade (mm, minutos, polegadas) no texto reconhecido. Só se estabelece o glifo: a notação decimal ou sexagesimal não é decidida e os dígitos nunca são convertidos. A proveniência fica em `unitFromScreen`.
-- **Tinta** (`InkEvidence`): texto se ≥ 5 %; vazio comprovado se < 0,5 % e reflexo (píxeis quase brancos) ≤ 35 %; caso contrário, indeterminado. Na foto de referência, as 42 células preenchidas têm 25,5–51 % e as 10 vazias 0,00 %. Os limiares ficam por confirmar com mais fotografias. Um valor numa célula sem tinta é dúvida de posição. A tinta nunca cria valores. No PDF, o traço aparece **só** para vazio comprovado; tudo o resto sem leitura é «Não lido».
+- **Tinta** (`InkEvidence`): texto se ≥ 5 %; vazio comprovado se < 0,5 % e reflexo (píxeis quase brancos) ≤ 35 %; caso contrário, indeterminado. Na foto de referência, as 42 células preenchidas têm 25,5–51 % e as 10 vazias 0,00 %. Os limiares ficam por confirmar com mais fotografias. Um valor numa célula sem tinta é dúvida de posição. A tinta nunca cria valores. No PDF, o traço aparece **só** para vazio comprovado; tudo o resto sem leitura sai assinalado («Por verificar *»).
 - **Geometria**: colunas detetadas pelos cabeçalhos, ou estimadas a partir do outro eixo e **validadas coluna a coluna** pelo cabeçalho próprio ou por tokens numéricos de duas linhas reconhecidas. Uma coluna sem evidência própria serve para colocar leituras, mas nunca é medida nem relida.
 - **Releitura** (≤ 20 + 10 recortes): primeiro as não lidas e as duvidosas, por prioridade (dianteiro prioritário → restante dianteiro → traseiro); depois as de notação incompleta (sem sinal ou `°` lido).
 - Relações matemáticas (por exemplo a coerência da convergência) servem só de diagnóstico e nunca preenchem valores. Os valores de teste nunca entram como constantes no código de produção.
@@ -129,6 +132,7 @@ Testes com caixas OCR simuladas verificam a lógica e **não** provam precisão 
 
 - Linha de desenvolvimento: esta branch, a partir de `integracao-piloto-ocr-relatorios@286c673`, com os docs de `main` e as etapas 09A, 09B e 10.
 - 0.4.0-pilot.1+22 (etapa 10): interface de três ações, PDF comercial, fotografia endireitada; OCR inalterado (`docs/ETAPA-10-ENTREGA-OPERACIONAL.md`). Substitui a 0.3.0-pilot.3 para a validação física, porque a leitura é a mesma.
+- 0.4.0-pilot.2+23 (etapa 10B): o PDF passa a ficha de cliente numa página, sem fotografia nem texto técnico; OCR inalterado.
 - 0.3.0-pilot.2+19 instalada e testada no telemóvel: prioritário 14/15 sem avisos. 0.3.0-pilot.3+20 compilada em release; o efeito no telemóvel está por medir.
 - Assinatura de teste: identidade estável registada (`1B:78:CE:74…44:B7:03:35`). Primeiro build estável: run 46858033950 (`027c8cb`, 0.3.0-pilot.3+21), com o código OCR igual ao validado no emulador. A migração única da app instalada segue `docs/MIGRACAO-ASSINATURA-TESTE.md`.
 - Por validar fisicamente: restauro, impressão real, modo avião completo, atualização sobre a instalação existente, iOS (nunca compilado), build release no telemóvel.

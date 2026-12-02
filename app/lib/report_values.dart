@@ -96,7 +96,7 @@ class ReportContent {
       // its tolerance column. The photograph settles it.
       if (cell.conflict || cell.needsFormatReview || cell.inkContradiction ||
           cell.hasOppositeToleranceSign(column)) {
-        return const ReportValue(ValueKind.uncertain, 'Confirmar');
+        return const ReportValue(ValueKind.uncertain, 'Por verificar');
       }
       return cell.needsReview(column)
           ? ReportValue(ValueKind.uncertain, cell.display)

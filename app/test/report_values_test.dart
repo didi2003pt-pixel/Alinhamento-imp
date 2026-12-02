@@ -15,7 +15,7 @@ void main() {
     expect(line.right.kind, ValueKind.uncertain);
     expect(line.right.toString(), '01.75° *');
     expect(line.toleranceMinus.kind, ValueKind.unread);
-    expect(line.tolerancePlus.toString(), 'Confirmar *');
+    expect(line.tolerancePlus.toString(), 'Por verificar *');
   });
 
   test('a total uses one value; non-applicable positions are blank, not N/A', () {

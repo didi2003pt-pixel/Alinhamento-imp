@@ -25,17 +25,21 @@ void main() {
     expect(find.text('Cambagem'), findsOneWidget);
     expect(find.text('-01.75°'), findsOneWidget);
     expect(find.text('01.75 *'), findsOneWidget);
-    expect(find.text('Os valores com * devem ser confirmados no ecrã do alinhador.'), findsOneWidget);
+    expect(find.textContaining('saem assinalados no relatório'), findsOneWidget);
     final action = find.byKey(const Key('generate-reference-pdf'));
     expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
     expect(find.text('Gerar relatório'), findsOneWidget);
-    // Uncertain values: the screen photograph is attached by default.
-    expect(tester.widget<SwitchListTile>(find.byKey(const Key('attach-photo'))).value, isTrue);
+    // The client sheet never carries the photograph: no attach option.
+    expect(find.byKey(const Key('attach-photo')), findsNothing);
+    expect(find.byType(SwitchListTile), findsNothing);
     expect(find.textContaining('campos sem avisos'), findsNothing);
-    expect(find.textContaining('Corrigir valores'), findsNothing);
+    // Correction is a menu action, not on the main screen (the notice only names it).
+    expect(find.text('Corrigir valores'), findsNothing);
     await tester.tap(find.byKey(const Key('reading-menu')));
     await tester.pumpAndSettle();
     expect(find.text('Corrigir valores'), findsOneWidget);
+    // The photo document stays available, outside the normal flow.
+    expect(find.text('Documento com a fotografia do ecrã'), findsOneWidget);
     expect(find.text('Diagnóstico técnico'), findsOneWidget);
     await tester.tap(find.text('Diagnóstico técnico'));
     await tester.pumpAndSettle();

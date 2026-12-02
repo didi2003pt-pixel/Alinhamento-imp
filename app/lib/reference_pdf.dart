@@ -28,15 +28,18 @@ class ReferencePdf {
             !candidate.hasOppositeToleranceSign(column);
       }));
 
-  /// Reference values report, one A4 page, plus the screen photograph on a
-  /// second page when [screenPhoto] is given.
+  /// The application version goes in the PDF properties only, never on the
+  /// page: the client sheet carries no development text.
+  static const _creator = 'MULTIPNEUS Alignment Center $appVersion+$appBuild';
+
+  /// Client sheet of reference values: one A4 page, no photograph, no
+  /// footer. Doubtful or unread cells are marked, never hidden.
   static Future<Uint8List> preview({
     required List<ReferenceRow> rows,
     required Map<String, String?> reviewed,
     required DateTime date,
     VehicleIdentity identity = const VehicleIdentity(),
     List<String> workshop = const [],
-    Uint8List? screenPhoto,
   }) async {
     final allowed = ReferenceDraftStore.keys(rows);
     if (!canPreview(rows, reviewed) ||
@@ -46,8 +49,8 @@ class ReferencePdf {
     }
     final content = ReportContent.fromRows(rows, reviewed);
     final fonts = _Fonts();
-    final doc = pw.Document(title: 'MULTIPNEUS - Valores de referência', author: 'MULTIPNEUS');
-    final pages = screenPhoto == null ? 1 : 2;
+    final doc = pw.Document(title: 'MULTIPNEUS - Valores de referência', author: 'MULTIPNEUS',
+      creator: _creator);
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.fromLTRB(36, 32, 36, 28),
@@ -58,23 +61,17 @@ class ReferencePdf {
           _header(fonts, workshop),
           pw.SizedBox(height: 16),
           _titleBlock(fonts, 'Valores de referência de alinhamento',
-            'Especificação do fabricante · banco de dados CORGHI EXACT LINEAR PLUS',
-            date, identity, schematic: true),
-          pw.SizedBox(height: 16),
+            'Especificação do fabricante · base de dados CORGHI EXACT LINEAR PLUS',
+            date, identity),
+          pw.SizedBox(height: 18),
           for (final section in content.sections) ...[
             _section(fonts, section),
-            pw.SizedBox(height: 12),
+            pw.SizedBox(height: 14),
           ],
-          if (content.needsCheck || content.hasUnread) _legend(fonts, content, screenPhoto != null),
-          pw.Spacer(),
-          _footer(fonts, date, 1, pages),
+          if (content.needsCheck || content.hasUnread) _observations(fonts),
         ],
       ),
     ));
-    if (screenPhoto != null) {
-      doc.addPage(_photoPage(fonts, workshop, date, identity, screenPhoto,
-        title: 'Fotografia do ecrã do alinhador', page: 2, pages: 2));
-    }
     return doc.save();
   }
 
@@ -88,17 +85,17 @@ class ReferencePdf {
     bool cropped = false,
   }) async {
     final fonts = _Fonts();
-    final doc = pw.Document(title: 'MULTIPNEUS - Ecrã do alinhador', author: 'MULTIPNEUS');
+    final doc = pw.Document(title: 'MULTIPNEUS - Ecrã do alinhador', author: 'MULTIPNEUS',
+      creator: _creator);
     doc.addPage(_photoPage(fonts, workshop, date, identity, screenPhoto,
-      title: 'Ecrã do alinhador CORGHI', page: 1, pages: 1, withTitleBlock: true,
+      title: 'Ecrã do alinhador CORGHI',
       subtitle: cropped ? 'Fotografia do ecrã, endireitada e recortada' : 'Fotografia do ecrã'));
     return doc.save();
   }
 
   static pw.Page _photoPage(_Fonts fonts, List<String> workshop, DateTime date,
       VehicleIdentity identity, Uint8List photo,
-      {required String title, required int page, required int pages, bool withTitleBlock = false,
-      String subtitle = 'Fotografia do ecrã'}) =>
+      {required String title, required String subtitle}) =>
     pw.Page(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.fromLTRB(36, 32, 36, 28),
@@ -108,10 +105,7 @@ class ReferencePdf {
         children: [
           _header(fonts, workshop),
           pw.SizedBox(height: 16),
-          if (withTitleBlock)
-            _titleBlock(fonts, title, subtitle, date, identity)
-          else
-            pw.Text(title, style: pw.TextStyle(font: fonts.bold, fontSize: 15, color: ink)),
+          _titleBlock(fonts, title, subtitle, date, identity),
           pw.SizedBox(height: 12),
           pw.Expanded(child: pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -125,8 +119,6 @@ class ReferencePdf {
                 style: const pw.TextStyle(fontSize: 8.5, color: muted)),
             ],
           )),
-          pw.SizedBox(height: 10),
-          _footer(fonts, date, page, pages),
         ],
       ),
     );
@@ -168,7 +160,7 @@ class ReferencePdf {
       '${d.month.toString().padLeft(2, '0')}/${d.year}';
 
   static pw.Widget _titleBlock(_Fonts fonts, String title, String subtitle, DateTime date,
-      VehicleIdentity identity, {bool schematic = false}) {
+      VehicleIdentity identity) {
     pw.Widget info(String label, String value) => pw.Padding(
       padding: const pw.EdgeInsets.only(top: 3),
       child: pw.RichText(text: pw.TextSpan(children: [
@@ -176,22 +168,16 @@ class ReferencePdf {
         pw.TextSpan(text: value, style: pw.TextStyle(font: fonts.bold, fontSize: 10, color: ink)),
       ])),
     );
-    return pw.Row(
+    return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Expanded(child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(title, style: pw.TextStyle(font: fonts.bold, fontSize: 18, color: ink)),
-            pw.SizedBox(height: 3),
-            pw.Text(subtitle, style: const pw.TextStyle(fontSize: 9.5, color: muted)),
-            pw.SizedBox(height: 8),
-            info('Data', _date(date)),
-            if (identity.plate.isNotEmpty) info('Matrícula', identity.plate),
-            if (identity.vehicle.isNotEmpty) info('Veículo', identity.vehicle),
-          ],
-        )),
-        if (schematic) pw.SizedBox(width: 74, height: 96, child: _VehicleSchematic(fonts)),
+        pw.Text(title, style: pw.TextStyle(font: fonts.bold, fontSize: 18, color: ink)),
+        pw.SizedBox(height: 3),
+        pw.Text(subtitle, style: const pw.TextStyle(fontSize: 9.5, color: muted)),
+        pw.SizedBox(height: 8),
+        info('Data', _date(date)),
+        if (identity.plate.isNotEmpty) info('Matrícula', identity.plate),
+        if (identity.vehicle.isNotEmpty) info('Veículo', identity.vehicle),
       ],
     );
   }
@@ -208,7 +194,8 @@ class ReferencePdf {
     pw.Widget value(ReportValue v, {int flex = 2}) => switch (v.kind) {
       ValueKind.value => cell(v.text, flex: flex, font: fonts.bold),
       ValueKind.uncertain => cell('${v.text} *', flex: flex, font: fonts.bold, background: check),
-      ValueKind.unread => cell('Não lido', flex: flex, font: fonts.italic, color: muted, size: 8.5),
+      // Not recognised: marked for verification, never shown as empty.
+      ValueKind.unread => cell('Por verificar *', flex: flex, font: fonts.bold, background: check, size: 8.5),
       ValueKind.empty => cell('-', flex: flex, color: muted),
       ValueKind.blank => cell('', flex: flex),
     };
@@ -254,37 +241,12 @@ class ReferencePdf {
     );
   }
 
-  // "Não lido" covers cells whose ink is undetermined or was not measured, so
-  // the legend never claims that a value is present on the screen.
-  static pw.Widget _legend(_Fonts fonts, ReportContent content, bool photo) {
-    final where = photo ? 'na fotografia do ecrã, na página 2' : 'no ecrã do alinhador';
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        if (content.needsCheck)
-          pw.Text('* Valor a confirmar $where.',
-            style: const pw.TextStyle(fontSize: 8.5, color: muted)),
-        if (content.hasUnread)
-          pw.Text('Não lido: não reconhecido automaticamente; consultar $where.',
-            style: const pw.TextStyle(fontSize: 8.5, color: muted)),
-      ],
-    );
-  }
-
-  static pw.Widget _footer(_Fonts fonts, DateTime date, int page, int pages) {
-    final time = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-    return pw.Container(
-      padding: const pw.EdgeInsets.only(top: 6),
-      decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: line, width: .6))),
-      child: pw.Row(children: [
-        pw.Text('MULTIPNEUS Alignment Center · ${_date(date)} $time',
-          style: const pw.TextStyle(fontSize: 7.5, color: muted)),
-        pw.Spacer(),
-        pw.Text('${pilotRelease ? 'Versão piloto · ' : ''}$page/$pages',
-          style: const pw.TextStyle(fontSize: 7.5, color: muted)),
-      ]),
-    );
-  }
+  /// Only when a cell is marked: one formal line instead of explanations.
+  static pw.Widget _observations(_Fonts fonts) => pw.RichText(text: pw.TextSpan(children: [
+    pw.TextSpan(text: 'Observações: ', style: pw.TextStyle(font: fonts.bold, fontSize: 9.5, color: ink)),
+    const pw.TextSpan(text: 'campos assinalados requerem verificação manual.',
+      style: pw.TextStyle(fontSize: 9.5, color: ink)),
+  ]));
 }
 
 class _Fonts {
@@ -292,50 +254,4 @@ class _Fonts {
   final bold = pw.Font.helveticaBold();
   final italic = pw.Font.helveticaOblique();
   pw.ThemeData get theme => pw.ThemeData.withFont(base: regular, bold: bold, italic: italic);
-}
-
-/// Top view of the vehicle: front at the top, left on the left, so the
-/// table columns read the same way as the car.
-class _VehicleSchematic extends pw.StatelessWidget {
-  _VehicleSchematic(this.fonts);
-  final _Fonts fonts;
-
-  @override
-  pw.Widget build(pw.Context context) => pw.Stack(children: [
-    pw.CustomPaint(
-      size: const PdfPoint(74, 96),
-      painter: (canvas, size) {
-        // PDF coordinates: origin bottom-left.
-        const body = ReferencePdf.ink;
-        canvas
-          ..setStrokeColor(body)
-          ..setLineWidth(1.2)
-          ..drawRRect(22, 10, 30, 74, 9, 9)
-          ..strokePath()
-          ..setFillColor(ReferencePdf.red)
-          ..drawRect(14, 62, 6, 15)
-          ..drawRect(54, 62, 6, 15)
-          ..fillPath()
-          ..setFillColor(body)
-          ..drawRect(14, 16, 6, 15)
-          ..drawRect(54, 16, 6, 15)
-          ..fillPath()
-          ..setStrokeColor(ReferencePdf.muted)
-          ..setLineWidth(.6)
-          ..moveTo(20, 69.5)
-          ..lineTo(54, 69.5)
-          ..moveTo(20, 23.5)
-          ..lineTo(54, 23.5)
-          ..strokePath()
-          ..setFillColor(ReferencePdf.red)
-          ..moveTo(37, 94)
-          ..lineTo(32, 87)
-          ..lineTo(42, 87)
-          ..closePath()
-          ..fillPath();
-      },
-    ),
-    pw.Positioned(left: 0, top: 41, child: pw.Text('E', style: pw.TextStyle(font: fonts.bold, fontSize: 7, color: ReferencePdf.muted))),
-    pw.Positioned(right: 0, top: 41, child: pw.Text('D', style: pw.TextStyle(font: fonts.bold, fontSize: 7, color: ReferencePdf.muted))),
-  ]);
 }
